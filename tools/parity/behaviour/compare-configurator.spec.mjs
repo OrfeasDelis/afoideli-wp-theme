@@ -9,6 +9,10 @@
 // - Pasted links (valid, stale, invented values, other parameters, a hash) as the page opens; a reload.
 // - On a phone: the selection bar while scrolling, after choices, its link to the summary, then back and forward.
 // - Saving the selection: the configurator, the toast and the saved list's store, saved and removed.
+// - Which elements are kept and which are made anew by each action (React keeps an element by its key or its place: the
+//   stage's figure is keyed by its picture, so a new picture is a new figure and its fade runs again; focus and loaded
+//   pictures stay with kept elements): every element of the configurator is marked before an action, and the marks
+//   found after it must be the same on both targets.
 import { Site, expect as baseExpect, test } from "./fixtures.mjs";
 import { differences, snapshot } from "./tree.mjs";
 
@@ -26,6 +30,8 @@ async function pairOf(browser, { oracleOrigin, devOrigin }, sitePath, { viewport
     const context = await browser.newContext({ viewport, reducedMotion });
     await site.stubPictures(context);
     const page = await context.newPage();
+    // An action that cannot happen fails within a minute, even under load, rather than at the test's end.
+    page.setDefaultTimeout(60_000);
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
     await site.open(page, sitePath);
@@ -71,6 +77,30 @@ async function pairOf(browser, { oracleOrigin, devOrigin }, sitePath, { viewport
       }
       compared += 1;
       expect(found, `${found.length} differences (${label}):\n${found.slice(0, 40).join("\n")}`).toEqual([]);
+    },
+    /**
+     * Which of the configurator's elements, in document order, were there before the last action (their mark) and which
+     * are new (-1), the same on both targets; then marks them all again for the next action.
+     */
+    async kept(label) {
+      const read = (page) =>
+        page.evaluate(() => {
+          const all = Array.from(document.querySelectorAll("#site-config, #site-config *"));
+          const before = all.map((element) => (typeof element.__afdMark === "number" ? element.__afdMark : -1));
+          all.forEach((element, index) => {
+            element.__afdMark = index;
+          });
+          return before;
+        });
+      await Promise.all(sides.map((side) => settle(side.page)));
+      const [a, b] = await Promise.all(sides.map((side) => read(side.page)));
+      const found = [];
+      if (a.length !== b.length) found.push(`elements: ${a.length} ≠ ${b.length}`);
+      a.forEach((mark, index) => {
+        if (b[index] !== mark) found.push(`element ${index}: ${mark === -1 ? "new" : `kept from ${mark}`} on the oracle, ${b[index] === -1 ? "new" : `kept from ${b[index]}`} on the theme`);
+      });
+      compared += 1;
+      expect(found, `${found.length} differences in what is kept (${label}):\n${found.slice(0, 40).join("\n")}`).toEqual([]);
     },
     async close() {
       test.info().annotations.push({ type: "comparisons", description: `${compared}, 0 differences` });
@@ -262,6 +292,52 @@ for (const [lang, page] of [
     await pair.same("back to the first choice", withToast);
     await pair.act((p) => save(p).click());
     await pair.same("removed", withToast);
+    await pair.close();
+  });
+}
+
+for (const [sitePath, actions] of [
+  [
+    ITACA,
+    [
+      // A colour without its own photograph: the product's (another picture), then another such colour (the same one).
+      ["the colour Μαύρο γυαλιστερό", (p) => p.locator(STEPS).nth(3).locator('[role="radio"]').nth(1).click()],
+      ["the colour Fumo", (p) => p.locator(STEPS).nth(3).locator('[role="radio"]').nth(2).click()],
+      ["«show all» colours", (p) => p.locator(STEPS).nth(3).locator(".ad-swatches__more").click()],
+      ["a cabinet", (p) => p.locator(STEPS).nth(0).locator('[role="radio"]').nth(3).click()],
+      ["the suspended cabinet", (p) => p.locator(STEPS).nth(1).locator('[role="radio"]').nth(1).click()],
+      ["width 128", (p) => p.locator(STEPS).nth(2).locator('[role="radio"]').nth(1).click()],
+      ["a cabinet finish", (p) => p.locator(STEPS).nth(4).locator('[role="radio"]').nth(3).click()],
+      ["the symmetrical cabinet", (p) => p.locator(STEPS).nth(1).locator('[role="radio"]').nth(3).click()],
+      ["the on-top washbasin", (p) => p.locator(STEPS).nth(0).locator('[role="radio"]').nth(0).click()],
+      ["the fitting", (p) => p.locator(STEPS).nth(5).locator('[role="radio"]').nth(1).click()],
+      ["a fitting finish", (p) => p.locator(STEPS).nth(6).locator('[role="radio"]').nth(2).click()],
+      ["no fitting, by the keyboard", (p) => p.keyboard.press("Shift+Tab").then(() => p.keyboard.press("ArrowLeft"))],
+    ],
+  ],
+  [
+    `/en${OCTO}`,
+    [
+      ["another finish", (p) => p.locator(STEPS).nth(3).locator('[role="radio"]').nth(2).click()],
+      ["another installation and type", (p) => p.locator(STEPS).nth(1).locator('[role="radio"]').nth(4).click()],
+      ["the second model", (p) => p.locator(STEPS).nth(2).locator('[role="radio"]').nth(1).click()],
+      ["the next row, by the keyboard", (p) => p.locator(STEPS).nth(1).locator('[role="radio"][aria-checked="true"]').press("ArrowDown")],
+      ["the bidet", (p) => p.locator(STEPS).nth(0).locator('[role="radio"]').nth(1).click()],
+      ["the shower and bath", (p) => p.locator(STEPS).nth(0).locator('[role="radio"]').nth(2).click()],
+      ["a diverter", (p) => p.locator(STEPS).nth(1).locator('[role="radio"]').nth(3).click()],
+      ["the first finish", (p) => p.locator(STEPS).nth(3).locator('[role="radio"]').nth(0).click()],
+    ],
+  ],
+]) {
+  test(`${sitePath}: the elements each action keeps and makes anew`, async ({ browser, oracleOrigin, devOrigin }) => {
+    test.setTimeout(600_000);
+    const pair = await pairOf(browser, { oracleOrigin, devOrigin }, sitePath);
+    await pair.kept("opened");
+    for (const [label, action] of actions) {
+      await pair.act(action);
+      await pair.same(label);
+      await pair.kept(label);
+    }
     await pair.close();
   });
 }

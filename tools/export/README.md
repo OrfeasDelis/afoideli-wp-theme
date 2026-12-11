@@ -288,7 +288,8 @@ site's own browser code has it. Load order does not matter; none depends on anot
 A `SavedItem` is `{ id, kind: "collection"|"selection"|"model"|"programme", name, brand, image?, sel?, href }`
 (`SaveToggle`'s `item` prop); `href` must be a site path.
 
-**`enquiry.js` → `AFD.lib.enquiry`** (`lib/mail/rules.ts`, `components/ui/EnquiryForm/live-checks.ts`)
+**`enquiry.js` → `AFD.lib.enquiry`** (`lib/mail/rules.ts`, `components/ui/EnquiryForm/live-checks.ts`, `form-state.ts`,
+`saved-items.ts`, `types.ts`, `form-result.ts`, `lib/mail/result.ts`, `components/ui/Icon/paths.ts`)
 
 | Export | Signature |
 | --- | --- |
@@ -297,9 +298,16 @@ A `SavedItem` is `{ id, kind: "collection"|"selection"|"model"|"programme", name
 | `problemMessages(problems, words)` | `(problems, words: (field, problem) => string) => Record<field, string>`: each field's first problem's message; `words` is the site's `useProblemWords` (messages `tpl.enquiryForm.*`, `site.enquiry.*`), which the scripts write with `AFD.t` |
 | `controlPart(field)` | `(field) => string`: the id part of the control an error links to (`showroom` → `room`) |
 | `textProblem(field, value)`, `isEmailAddress(value)`, `hasUnsendableCharacter(value, multiline)`, `isRequired(field)`, `isSitePath(value)`, `isItemPath(value)` | the rules the server applies again |
+| `initialEnquiryFormState(init)`, `reduceEnquiryForm(state, action)` | the form's state (`{ type, context, emptied, detached, leftOut, showroom, fields, summary, summaryShown, busy }`) and how each action changes it (`type`, `open`, `showroom`, `remove`, `prefill`, `check`, `submit-failed`, `submit-started`, `send-finished`, `saved`, `reset`): the reducer `useLiveEnquiryForm` runs |
+| `fieldState(state, field)`, `describedBy(base, errorId, field)` | a field's state (`{ checked, invalid, message }`), and the ids its `aria-describedby` names (`string \| undefined`) |
+| `savedContextItem(item)`, `savedLabel(item)` | a saved-list item as Contact attaches it (`{ id, label, kind: "saved", href }`, or null for one the server would refuse), and its chip's words |
+| `ENQUIRY_TYPE_MESSAGES`, `isEnquiryType(value)` | each request type's message keys, and whether a value is a type |
+| `IDLE`, `NOT_SENT`, `CHANGED` | the answers the form starts with, gives when the server cannot be reached, and when the server no longer knows the form |
+| `ICON_SHAPES` | the site's icons' shapes (the notices' and the chips' icons) |
 | `ENQUIRY_FIELDS`, `TEXT_FIELDS`, `FIELD_LIMITS`, `ENQUIRY_TYPES`, `ENQUIRY_ROLES`, `ANY_SHOWROOM`, `CARRIED`, `ITEM_KINDS`, `ATTACHMENT_LIMITS`, `MIN_FILL_MS` | constants |
 
-`Problem` is `"required" | "email" | "long" | "characters" | "choice" | "consent"`.
+`Problem` is `"required" | "email" | "long" | "characters" | "choice" | "consent"`. The compile stubs `next-intl` and
+`next/navigation` (what the form's modules import for React, never called by these exports).
 
 ## Verification (`npm run export:verify`)
 

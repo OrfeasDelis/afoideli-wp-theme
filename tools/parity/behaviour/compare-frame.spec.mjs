@@ -232,3 +232,25 @@ for (const width of [390, 900]) {
     expectSame(shots);
   });
 }
+
+/** Page types whose frame is compared as it stands once the scripts have run: they change nothing until the visitor acts. */
+const AT_LOAD = ["/", "/contact", "/collections", "/brands/kronos", "/products/zucchetti-z94281", "/categories/taps", "/search", "/en/showrooms/kolonaki"];
+
+for (const sitePath of AT_LOAD) {
+  test(`the frame of ${sitePath} once the scripts have run`, async ({ browser, oracleOrigin, devOrigin }) => {
+    const shots = await both(browser, { oracleOrigin, devOrigin }, async (page, site) => {
+      await site.open(page, sitePath);
+      return snapshot(page, ["body > .ad-page > a.ad-skip", "header", "footer", "#list-drawer", ".ad-page > [role=status]:last-child"]);
+    });
+    expectSame(shots);
+  });
+}
+
+test("the frame of a page that is not found once the scripts have run (the footer's language links are the theme's to set)", async ({ browser, oracleOrigin, devOrigin }) => {
+  const shots = await both(browser, { oracleOrigin, devOrigin }, async (page, site) => {
+    const response = await site.open(page, "/no-such-page");
+    expect(response.status()).toBe(404);
+    return snapshot(page, ["header", "#list-drawer", ".ad-page > [role=status]:last-child"]);
+  });
+  expectSame(shots);
+});

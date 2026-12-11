@@ -190,9 +190,11 @@ function afoideli_enquiry_lock_file() {
 		if ( $place['uploads'] && ! is_dir( $place['base'] ) ) {
 			wp_mkdir_p( $place['base'] );
 		}
-		if ( @mkdir( $folder, 0700 ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_system_operations_mkdir
-			@chmod( $folder, 0700 ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_system_operations_chmod
-		}
+		// Made private from the start (umask 077 for the moment it takes), so that a request arriving in between never
+		// sees it open; the process's own umask is given back at once.
+		$umask = umask( 077 );
+		@mkdir( $folder, 0700 ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_system_operations_mkdir
+		umask( $umask );
 	}
 	if ( ! afoideli_enquiry_private( $folder, true, $place['base'] ) ) {
 		return null;
@@ -200,9 +202,10 @@ function afoideli_enquiry_lock_file() {
 	// Inside a folder that only the site's user may enter, nothing can be put but by that user.
 	$file = $folder . '/lock';
 	if ( ! file_exists( $file ) && ! is_link( $file ) ) {
+		$umask  = umask( 077 );
 		$handle = @fopen( $file, 'x' ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_system_operations_fopen
+		umask( $umask );
 		if ( false !== $handle ) {
-			@chmod( $file, 0600 ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_system_operations_chmod
 			if ( afoideli_enquiry_private( $file, false, $place['base'] ) ) {
 				return $handle;
 			}

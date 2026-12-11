@@ -19,6 +19,7 @@
  *        harness's filter (tools/wp/mu-mail.php): REMOTE_ADDR and X-Forwarded-For as given
  *   php tools/wp/enquiry-store.php <wp-dir> proxy <json>                the proxy notice's answer for a request (server, home,
  *        environment, hooked): JSON { sign, notice: the HTML it prints }
+ *   php tools/wp/enquiry-store.php <wp-dir> make-lock                   JSON: the lock made with umask 0; its modes, the umask after.
  *   php tools/wp/enquiry-store.php <wp-dir> lock                        JSON: where the enquiry's lock is kept, whether it can
  *        be (the administrators' notice), and the path the theme's first version used in the temporary folder
  *
@@ -112,6 +113,22 @@ switch ( $argv[2] ?? '' ) {
 				'place'   => afoideli_enquiry_lock_place(),
 				'problem' => afoideli_enquiry_lock_problem(),
 				'old'     => trailingslashit( get_temp_dir() ) . 'afoideli-enquiry-' . substr( hash( 'sha256', ABSPATH ), 0, 16 ) . '.lock',
+			)
+		), "\n";
+		break;
+	case 'make-lock':
+		// The lock made by a process whose umask is 0, the most open a host may set: what it is made with is read by
+		// the test from strace; here, the modes it ends with and the umask given back.
+		umask( 0 );
+		$handle = afoideli_enquiry_lock_file();
+		$place  = afoideli_enquiry_lock_place();
+		clearstatcache();
+		echo wp_json_encode(
+			array(
+				'made'   => is_resource( $handle ),
+				'umask'  => umask(),
+				'folder' => file_exists( $place['folder'] ) ? decoct( fileperms( $place['folder'] ) & 0777 ) : null,
+				'file'   => file_exists( $place['folder'] . '/lock' ) ? decoct( fileperms( $place['folder'] . '/lock' ) & 0777 ) : null,
 			)
 		), "\n";
 		break;

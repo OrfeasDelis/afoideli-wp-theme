@@ -810,6 +810,37 @@ section("Review 2: the lock is the site's own, never waited for long, never skip
     const mails = mailFiles().length - beforeRound;
     check("reset to 755/644, eight sends of one token at once: one sent, seven expired, none busy, one email, modes back", outcomes.filter((outcome) => outcome === "sent").length === 1 && outcomes.filter((outcome) => outcome === "expired").length === 7 && mails === 1 && modeOf(folder) === 0o700 && modeOf(file) === 0o600, `${outcomes.join(",")}; ${mails} emails`);
   }
+
+  // The first request makes the folder and the file private from the start: under umask 077, given back after, so a
+  // request in between never finds them open. Seen with strace, from a process whose own umask is 0.
+  fs.rmSync(folder, { recursive: true, force: true });
+  {
+    const trace = path.join(WORK_DIR, "review-lock-trace.txt");
+    const made = JSON.parse(execFileSync("strace", ["-f", "-qq", "-e", "trace=umask,mkdir,mkdirat,openat", "-o", trace, "php", STORE, wp.wpDir, "make-lock"], { encoding: "utf8" }).trim());
+    let mask = null;
+    const creations = [];
+    for (const line of fs.readFileSync(trace, "utf8").split("\n")) {
+      const set = line.match(/umask\((\d+)\)/);
+      if (set) mask = parseInt(set[1], 8);
+      if (line.includes(folder) && (/mkdir(at)?\(/.test(line) || /O_CREAT/.test(line))) creations.push({ what: /mkdir(at)?\(/.test(line) ? "folder" : "file", mask });
+    }
+    fs.rmSync(trace, { force: true });
+    check(
+      "made by a process with umask 0, the folder and the file are created under umask 077, the umask given back, modes 700/600",
+      creations.length === 2 && creations.every((creation) => creation.mask === 0o77) && made.made === true && made.umask === 0 && made.folder === "700" && made.file === "600",
+      `${JSON.stringify(creations)} ${JSON.stringify(made)}`,
+    );
+  }
+  for (let round = 1; round <= 5; round += 1) {
+    fs.rmSync(folder, { recursive: true, force: true });
+    store("clear");
+    const list = form({ page: products[17], items: [{ kind: "page" }] });
+    const beforeRound = mailFiles().length;
+    const answers = await Promise.all(Array.from({ length: 8 }, () => send(list)));
+    const outcomes = answers.map((answer) => answer.json?.outcome);
+    const mails = mailFiles().length - beforeRound;
+    check(`round ${round}, the folder deleted: eight first sends of one token at once, none busy, one email, 700/600`, !outcomes.includes("busy") && outcomes.filter((outcome) => outcome === "sent").length === 1 && mails === 1 && modeOf(folder) === 0o700 && modeOf(file) === 0o600, `${outcomes.join(",")}; ${mails} emails`);
+  }
   const again = await send(form({ page: products[17], items: [{ kind: "page" }] }));
   check("put back, a send goes again", again.json?.outcome === "sent" && again.mails.length === 1, JSON.stringify(again.json));
 }

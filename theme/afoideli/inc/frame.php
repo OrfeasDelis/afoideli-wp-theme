@@ -30,21 +30,25 @@ function afoideli_frame() {
 }
 
 /**
- * Prints the page hero of a WordPress page, as the site's PageHero prints it: the breadcrumb (Home, then the page),
- * the kicker if any, the title, the deck if any.
+ * Prints the page hero of a WordPress page as the site's PageHero prints it (components/templates/PageHero.tsx): the
+ * breadcrumb (Home, then the page), then the title. With a kicker it takes the three-part grid the site gives a page
+ * with one (its Credits page: kicker, title, deck); without, the stack the site gives its page of running text (its
+ * Privacy page: title, then the deck under it), the arrangement that holds on a phone.
  *
  * @param string $title  The title, HTML allowed in a post title (it is filtered with wp_kses_post()).
  * @param string $kicker A short label over the title (plain text), or "".
- * @param string $deck   A short text beside the title (plain text), or "".
+ * @param string $deck   A short text beside or under the title (plain text), or "".
  */
 function afoideli_wp_hero( $title, $kicker = '', $deck = '' ) {
 	$lang    = afoideli_lang();
 	$home    = afoideli_url( 'en' === $lang ? '/en' : '/' );
 	$title   = wp_kses_post( $title );
-	$classes = 'page-hero fb-page-hero' . ( '' === $kicker ? ' fb-page-hero--no-kicker' : '' );
+	$grid    = '' !== $kicker;
+	$section = $grid ? 'page-hero fb-page-hero' : 'contact-intro fb-page-hero fb-page-hero--stack';
+	$inner   = $grid ? 'page-hero-grid fb-page-hero__grid' : 'fb-page-hero__stack';
 	?>
-<section class="<?php echo esc_attr( $classes ); ?>"><div class="shell"><nav class="crumb" aria-label="<?php echo esc_attr( afoideli_word( $lang, 'site.shell.breadcrumb', 'en' === $lang ? 'Breadcrumb' : 'Διαδρομή πλοήγησης' ) ); ?>"><ol><li class="crumb-parent"><a href="<?php echo esc_url( $home ); ?>"><?php echo esc_html( afoideli_word( $lang, 'site.common.home', 'en' === $lang ? 'Home' : 'Αρχική' ) ); ?></a></li><li aria-current="page"><span><?php echo $title; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- filtered above. ?></span></li></ol></nav><div class="page-hero-grid fb-page-hero__grid">
-	<?php if ( '' !== $kicker ) : ?>
+<section class="<?php echo esc_attr( $section ); ?>"><div class="shell"><nav class="crumb" aria-label="<?php echo esc_attr( afoideli_word( $lang, 'site.shell.breadcrumb', 'en' === $lang ? 'Breadcrumb' : 'Διαδρομή πλοήγησης' ) ); ?>"><ol><li class="crumb-parent"><a href="<?php echo esc_url( $home ); ?>"><?php echo esc_html( afoideli_word( $lang, 'site.common.home', 'en' === $lang ? 'Home' : 'Αρχική' ) ); ?></a></li><li aria-current="page"><span><?php echo $title; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- filtered above. ?></span></li></ol></nav><div class="<?php echo esc_attr( $inner ); ?>">
+	<?php if ( $grid ) : ?>
 <p class="kicker"><?php echo esc_html( $kicker ); ?></p>
 	<?php endif; ?>
 <h1><?php echo $title; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- filtered above. ?></h1>

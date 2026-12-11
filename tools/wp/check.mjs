@@ -150,7 +150,7 @@ for (const [path, lang, kind] of [
   check(`${path}: <html lang="${lang}">`, res.text.includes(`<html lang="${lang}" class="${manifest.htmlClass}">`));
   check(`${path}: starts with the frame's pre and <main>`, body.startsWith(frame.pre + frame.main.replace(/<\/main>$/, "")));
   check(`${path}: ends with </main> and the frame's post`, body.endsWith("</main>" + frame.post));
-  check(`${path}: the site's page hero and the content wrapper`, body.includes('<section class="page-hero fb-page-hero') && /<(?:div|article) class="[^"]*afoideli-wp/.test(body));
+  check(`${path}: the site's page hero and the content wrapper`, /<section class="[^"]*fb-page-hero/.test(body) && /<(?:div|article) class="[^"]*afoideli-wp/.test(body));
   check(`${path}: wp-content.css and the block library are loaded`, res.text.includes("/assets/css/wp-content.css") && res.text.includes("wp-block-library"));
   check(`${path}: ${kind} title`, /<title>[^<]+<\/title>/.test(res.text));
 }

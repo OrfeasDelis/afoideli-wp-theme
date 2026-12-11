@@ -314,3 +314,45 @@ test("a showroom's page asks for a visit to that showroom", async ({ page, site 
   expect(["info", "showroom"]).toContain(checked);
   await expect(form.locator("select[name='showroom']")).toHaveValue(/^(kolonaki|any)$/u);
 });
+
+test("without scripts the form is never lost silently: the site sends it; the theme sends nothing and says so, with the phones", async ({ browser, site }) => {
+  const { tpl, site: siteWords } = words("el");
+  network += 1;
+  const context = await browser.newContext({
+    javaScriptEnabled: false,
+    reducedMotion: "reduce",
+    viewport: { width: 1440, height: 900 },
+    extraHTTPHeaders: { "x-forwarded-for": `10.${200 + (Math.floor(network / 250) % 50)}.${network % 250}.7` },
+  });
+  try {
+    await site.stubPictures(context);
+    const page = await context.newPage();
+    await site.open(page, "/contact", { wait: false });
+    const form = page.locator("#enquiry form");
+    // Whether the target sends: the oracle draws no caption beside its button then; the theme's page names its route.
+    const config = site.isOracle ? {} : JSON.parse((await page.locator("#afoideli-config").textContent()) ?? "{}");
+    const sending = site.isOracle ? (await form.locator(".ad-btnrow .ad-caption").count()) === 0 : Boolean(config.enquiry && config.enquiry.send);
+    test.skip(!sending, "this target does not send");
+    const before = mailFiles(site);
+    await fill(form, "el", { name: "Χωρίς Σενάρια", email: "noscript@example.com", message: "Χωρίς σενάρια" });
+    // The site's form must have been open for its minimum time.
+    await page.waitForTimeout(3_200);
+    await form.getByRole("button", { name: tpl.enquiryForm.submit }).click();
+    const notice = page.locator("#enquiry .ad-notice[role='status']");
+    if (site.isOracle) {
+      await expect(notice).toContainText(siteWords.enquiry.sentTitle, ANSWER);
+      await expect.poll(() => received(site, before).length).toBe(1);
+    } else {
+      await expect(notice).toContainText(siteWords.enquiry.notSentTitle, ANSWER);
+      await expect(notice).toContainText(siteWords.enquiry.refused);
+      await expect(notice.locator("a[href^='tel:']").first()).toBeVisible();
+      await expect(notice.locator("a[href^='mailto:']")).toBeVisible();
+      // Nothing of the request comes back in the page.
+      await expect(page.locator("#enquiry input[name='name']")).toHaveValue("");
+      expect(await page.content()).not.toContain("noscript@example.com");
+      expect(received(site, before)).toHaveLength(0);
+    }
+  } finally {
+    await context.close();
+  }
+});

@@ -1,8 +1,8 @@
 # tools/export: the exporter
 
 Builds the site (`afoideli-web` at the commit of `site.lock.json`), crawls every page, and writes the **pack**
-(`theme/afoideli/data/`, git-ignored) and the generated assets (`theme/afoideli/assets/css|fonts|img|media|js/gen`,
-committed). `SPEC.md` sections 3, 4 and 5 are the contract; this file explains how the exporter meets it.
+(`theme/afoideli/data/`) and the generated assets (`theme/afoideli/assets/css/site.css`, `fonts/`, `img/`, `media/`,
+`js/gen/`); like the pack, they are not in git (the repository's `.gitignore`). `SPEC.md` sections 3, 4 and 5 are the contract; this file explains how the exporter meets it.
 
 ## Commands
 
@@ -27,11 +27,11 @@ committed). `SPEC.md` sections 3, 4 and 5 are the contract; this file explains h
 | Redirects | 62: the 26 of `content/site/redirects.json`, and 36 the crawl met (9 kitchen compositions × `/products/` and `/kitchens/` × 2 languages, each to its collection page's `#<slug>`) |
 | Client components | 79 files, 64 exports wrapped, 44 names met on pages; kept: 6 shell names met (8 more listed, never met), 13 page names met (RangeExplorer, HeadGallery listed, never met) |
 | Marks | FrameNav, EnquirySiteProvider (on `<main>`), Shortlist, SavedCount, Toast, FooterLanguages once per page; SaveToggle 9,444; FinishLinkProvider and SheetStage 2,074 each; SheetOptions 1,740 and 6 slots (sheets without options); LiveEnquiryForm 2,484; TileTabs 304; TileColours 154; FilterBar 38; SheetAxes 6; Home's three 2 each; the configurators 2 each. No two kept islands share an element. |
-| `data/` | 16.77 MB: `pages-el.pack` 6.60 MB, `pages-en.pack` 5.62 MB, `frags.pack` 3.62 MB (2,566 fragments: 4 `pre`, the rest `post`, which the footer's language links make one per page), `search-*.json` 0.62 MB, indexes 0.23 MB, the rest 0.08 MB |
+| `data/` | 13.07 MB: `pages-el.pack` 6.60 MB, `pages-en.pack` 5.62 MB, `frags.pack` 4.9 KB (6 fragments: per language 2 `pre`, 1 `post`), `search-*.json` 0.62 MB, page indexes 0.15 MB, the rest 0.07 MB |
 | Page islands | page records 12.22 MB with page islands, 10.56 MB without (+1.66 MB, compressed) |
 | Assets | `css` 0.14 MB, `fonts` 0.15 MB, `img` 3.20 MB, `media` 10.08 MB (9.4 MB of it one PDF, the Kronos journal the demo product `/products/dave-cabinet-highline` offers for download), `js/gen` 0.06 MB |
-| Theme folder | 30.39 MB; `zip -9` 26.32 MB |
-| Time | `npm run export -- --force`: 189 s (prepare 2, instrument 1, both builds 34 with Turbopack's cache warm (40 and 47 s cold), crawl 136 including processing, assets 2, pack 13); `npm run export:verify` about 40 s, `--all` about 2.5 min |
+| Theme folder | 26.68 MB; `zip -9` 24.61 MB |
+| Time | `npm run export -- --force`: 189 s on a quiet machine (prepare 2, instrument 1, both builds 34 with Turbopack's cache warm (40 and 47 s cold), crawl 136 including processing, assets 2, pack 13); 315 s while other builders' servers shared the 2 cores; `npm run export:verify` about 40 s, `--all` 2.5 to 6 min |
 
 ## Instrumentation (SPEC 4)
 
@@ -109,11 +109,18 @@ and writes `&quot;` and `&#x27;` in text as raw characters: the same tree, other
   The sending variant needs only `SMTP_HOST`, `ENQUIRY_FROM` and `ENQUIRY_TO` in the environment of the crawl's and the
   oracle's `next start` (no secret is needed to render it; nothing is sent while crawling).
 - `href` of `<a>`/`<area>` and `action` of `<form>` starting with `/` (not `//`, not `/_next/`): `%%URL:<path>%%` +
-  `?query` + `#hash`, re-escaped as React escapes. A path that names a file (`.pdf`, pictures…) or `/_next/…` is
+  `?query` + `#hash`, re-escaped as React escapes. A language switch outside `<main>` (an `<a hreflang="<lang>">`)
+  to this page in that language (its target is the record's `head.alternates[<lang>]`) is `%%ALT:<lang>%%`: the
+  footer's language links (FooterLanguages), on every page, also on `/__frame` and on `/__not-found` (which names no
+  alternates; the footer's links are switches by definition). A FooterLanguages link to another address would be
+  reported (none). A path that names a file (`.pdf`, pictures…) or `/_next/…` is
   treated as a file instead (below). Bare `#hash`, `mailto:`, `tel:`, other sites: untouched.
 - `<img src>`: the optimizer's `url` parameter, or the address itself, becomes `%%MEDIA%%/media/…` (picture store),
   `%%THEME%%/assets/media/<file>` (`/_next/static/media/`) or `%%THEME%%/assets/img/<path>` (`public/`). `srcset` and
   `sizes` are removed; every other attribute stays. `url(…)` in `style` attributes the same (none at this commit).
+- Any other attribute whose value starts with the picture store's address (`mediaBase`) becomes `%%MEDIA%%…`: the
+  colour-chart links of the tile layout (`<a class="fb-tile-figure__link" href=…>`), `data-*` values. Island props
+  (`data-afd-props`, JSON) keep the site's own forms.
   `<source>`, `<picture>`, `<video>`, `<iframe>` and build addresses in other attributes are reported as problems (none).
 - `head`: title, description, canonical and alternates as site paths, `og:*` properties and `twitter:*` names in `og`
   (none at this commit), image preloads (`href`, or the first `imageSrcSet` candidate, rewritten like pictures). Not
@@ -163,12 +170,13 @@ in WordPress the same document is `data/search-<lang>.json`.
 - `messages-<lang>.json`: the site's `messages/<lang>.json`, as is. `search-<lang>.json`: the search list exactly as
   `/search/index/<version>` answers it. `redirects.json`: `content/site/redirects.json`, then every internal redirect the
   crawl met (targets keep `?query` and `#hash`).
-- `manifest.json`: SPEC 3; `css[].file` and `fonts[]` are paths inside the theme (`assets/css/site.css`,
+- `manifest.json`: SPEC 3, without the repository's name (anyone can read it once the theme is installed; `site`
+  holds `commit` and `stage`); `css[].file` and `fonts[]` are paths inside the theme (`assets/css/site.css`,
   `assets/fonts/<file>`); `counts` are the index entries per language, the two special keys included.
 
-**The footer's language links** (FooterLanguages) point at the page they were exported from: on `/__frame` they are
-`%%URL:/credits%%` and `%%URL:/en/credits%%`, on `/__not-found` `%%URL:/afd-export-not-found%%` and its `/en` form. A
-WordPress page or a Not found answer needs them pointed at its own address in each language.
+**The footer's language links** are `%%ALT:el%%` and `%%ALT:en%%`, so `pre` and `post` are the same on every page of a
+language: 6 fragments in all (per language, Home's `pre` with the header over the photograph, every other page's `pre`,
+and one `post`). The theme resolves them per request (SPEC 3.1).
 
 ## Generated assets (`assets.mjs`, SPEC 5)
 
@@ -179,6 +187,11 @@ WordPress page or a Not found answer needs them pointed at its own address in ea
 - `assets/img/`: the picture files of the `public/` folders pages use: `brands`, `categories`, `floor-bath`, `showrooms`.
 - `assets/media/`: the `/_next/static/media/` files pages, sheets or kept islands' props name.
 - `assets/js/gen/`: below.
+
+The theme's own files live beside these (`assets/css/wp-content.css`, `assets/css/admin-bar.css`, the hand-written
+`assets/js/*.js`). `assets.mjs` lists every file it writes in `.work/assets.json` (`generated`), never overwrites a file
+that list does not name (unless the file already holds exactly what it would write; otherwise it stops and says so),
+and removes only files of its previous list that it no longer makes.
 
 ### `assets/js/gen/` (window.AFD.lib)
 
@@ -243,17 +256,20 @@ A `SavedItem` is `{ id, kind: "collection"|"selection"|"model"|"programme", name
   slash and the origin in `href`/`action`; `style` values are compared declaration by declaration (the browser
   re-serialises them). React's ids (`_R_…_`, `_r_…_` in the browser) are equal when they map one to one through the
   page. Stricter than SPEC 9: `<img src>` is compared, the pack's address mapped back to the optimizer's original.
-  `/__not-found` is compared with the oracle's 404 as Chromium draws it, and its head without preloads (a 404's
-  server head has none: its body is drawn in the browser). Before it trusts a zero, the comparator is run on six planted
+  `%%ALT:<lang>%%` resolves to the record's `head.alternates[<lang>]`. `/__not-found` is compared with the oracle's 404
+  as Chromium draws it, and its head without preloads (a 404's server head has none: its body is drawn in the browser);
+  there the oracle's language links name the missing address and the pack's are `%%ALT%%` (the theme prints the
+  language's home): those 2 links per language are accepted by rule (SPEC 9) and listed in the report. Before it trusts a zero, the comparator is run on six planted
   differences (a class, a text, a removed element, an added attribute, a changed link, a swapped id) on two pages, and
   must report all twelve.
 - **b)** `verify-pack.php`: requires each index, reads every record (fseek, fread, gzinflate, json_decode) and every
   fragment, checks `key`/`lang`, the fields, that `pre`/`post` name a fragment, the special keys, and the counts against
   the manifest; `verify.mjs` also checks each file's size against the manifest.
 - **c)** Every `%%URL:` target in records and fragments is a key of its language, a redirect source, or listed with its
-  reason (the only two: `/afd-export-not-found` and its `/en` form, the footer's language links on `/__not-found`).
-- **d)** Every `%%MEDIA%%/media/…` address is in the site's `generated/media-manifest.json`; every `%%THEME%%/…` file
-  exists in `theme/afoideli/`.
+  reason (none at this commit). Every `%%ALT:<lang>%%` in a record's frame leads, through its `head.alternates`, to a
+  key of that language (`/__frame` and `/__not-found` name none: the theme prints the language's home).
+- **d)** Every `%%MEDIA%%` address is under `/media/` and in the site's `generated/media-manifest.json`; no record or
+  fragment names the picture store's address outside a token; every `%%THEME%%/…` file exists in `theme/afoideli/`.
 - **e)** Export wall time (`.work/export-timings.json`), data file sizes, the theme folder's total and its `zip -9` size.
 
 `.work/verify-report.json` holds every detail.

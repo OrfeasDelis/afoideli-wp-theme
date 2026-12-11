@@ -5,14 +5,19 @@
 //   assets/img/   the public/ folders pages use (their picture files)
 //   assets/media/ the /_next/static/media/ files pages, kept islands' props or sheets name
 //   assets/js/gen the site's logic compiled with esbuild (lib/gen.mjs)
-// and .work/assets.json, which the pack reads (css ids, fonts, htmlClass).
+// and .work/assets.json, which the pack reads (css ids, fonts, htmlClass) and which lists every file this step wrote.
+//
+// The theme's own files live beside these (assets/css/wp-content.css, the hand-written assets/js/*.js): this step
+// writes only its own files, never overwrites a file it did not write (unless that file already holds exactly what it
+// would write), and removes only files of its previous run's list that it no longer makes.
 import fs from "node:fs";
 import path from "node:path";
-import { ASSETS, CRAWL, EXPORT_DIR, fail, LANGS, log, ORACLE, readJson, sha256, SITE, WORK, writeJson } from "./lib/common.mjs";
+import { CRAWL, EXPORT_DIR, fail, LANGS, log, ORACLE, readJson, sha256, SITE, THEME, WORK, writeJson } from "./lib/common.mjs";
 import { compileGen } from "./lib/gen.mjs";
 
 const PAGES = path.join(CRAWL, "pages");
 const PICTURE = /\.(jpe?g|png|webp|gif|svg|avif|pdf)$/i;
+const SUMMARY = path.join(WORK, "assets.json");
 
 function records() {
   const out = [];
@@ -24,10 +29,12 @@ function records() {
   return out;
 }
 
-function emptyDir(dir) {
-  fs.rmSync(dir, { recursive: true, force: true });
-  fs.mkdirSync(dir, { recursive: true });
-}
+/** What this run writes: theme-relative path -> { data } or { from } (a file to copy). */
+const outputs = new Map();
+const emit = (rel, source) => {
+  if (outputs.has(rel)) fail(`two outputs at ${rel}`);
+  outputs.set(rel, source);
+};
 
 const started = Date.now();
 const all = records();
@@ -42,11 +49,10 @@ for (const r of all) {
 }
 const sheetOrder = [];
 for (const k of sets.keys()) for (const href of JSON.parse(k)) if (!sheetOrder.includes(href)) sheetOrder.push(href);
+const chunk = (href) => path.join(SITE, ".next/static/chunks", href.replace(/^\/_next\/static\/chunks\//, ""));
 for (const href of sheetOrder) {
   const name = href.replace(/^\/_next\/static\/chunks\//, "");
-  const a = fs.readFileSync(path.join(SITE, ".next/static/chunks", name));
-  const b = fs.readFileSync(path.join(ORACLE, ".next/static/chunks", name));
-  if (!a.equals(b)) fail(`${name} differs between the instrumented build and the oracle`);
+  if (!fs.readFileSync(chunk(href)).equals(fs.readFileSync(path.join(ORACLE, ".next/static/chunks", name)))) fail(`${name} differs between the instrumented build and the oracle`);
 }
 
 const fonts = new Set();
@@ -64,30 +70,25 @@ function rewriteCss(css) {
     });
 }
 
-const cssDir = path.join(ASSETS, "css");
-emptyDir(cssDir);
 let cssList;
 let cssIdsBySet;
 if (sets.size === 1) {
   // Every page links the same sheets: one file, site.css, in their order.
-  const text = sheetOrder.map((href) => rewriteCss(fs.readFileSync(path.join(SITE, ".next/static/chunks", href.replace(/^\/_next\/static\/chunks\//, "")), "utf8"))).join("\n");
-  fs.writeFileSync(path.join(cssDir, "site.css"), text);
+  emit("assets/css/site.css", { data: sheetOrder.map((href) => rewriteCss(fs.readFileSync(chunk(href), "utf8"))).join("\n") });
   cssList = [{ id: "site", file: "assets/css/site.css", from: sheetOrder }];
   cssIdsBySet = { [JSON.stringify(sheetOrder)]: ["site"] };
 } else {
   // Pages link different sets: one file per sheet, each record names its files in order.
   cssList = sheetOrder.map((href, i) => {
     const name = href.replace(/^\/_next\/static\/chunks\//, "");
-    fs.writeFileSync(path.join(cssDir, name), rewriteCss(fs.readFileSync(path.join(SITE, ".next/static/chunks", name), "utf8")));
+    emit(`assets/css/${name}`, { data: rewriteCss(fs.readFileSync(chunk(href), "utf8")) });
     return { id: `s${i}`, file: `assets/css/${name}`, from: [href] };
   });
   cssIdsBySet = Object.fromEntries([...sets.keys()].map((k) => [k, JSON.parse(k).map((href) => cssList.find((c) => c.from[0] === href).id)]));
 }
 
 // Fonts named by the sheets.
-const fontDir = path.join(ASSETS, "fonts");
-emptyDir(fontDir);
-for (const f of fonts) fs.copyFileSync(path.join(SITE, ".next/static/media", f), path.join(fontDir, f));
+for (const f of fonts) emit(`assets/fonts/${f}`, { from: path.join(SITE, ".next/static/media", f) });
 const preloaded = new Set();
 for (const r of all) for (const href of r.fontPreloads ?? []) preloaded.add(href.replace(/^\/_next\/static\/media\//, ""));
 for (const f of preloaded) if (!fonts.has(f)) fail(`a preloaded font is not in the sheets: ${f}`);
@@ -110,8 +111,6 @@ for (const r of all) {
 }
 
 // assets/img: the public/ folders pages or props use, their picture files.
-const imgDir = path.join(ASSETS, "img");
-emptyDir(imgDir);
 const folders = new Set();
 for (const r of all) for (const p of r.used.img) folders.add(p.split("/")[1]);
 for (const p of propsImg) folders.add(p.split("/")[1]);
@@ -119,36 +118,66 @@ let imgFiles = 0;
 for (const folder of [...folders].sort()) {
   const src = path.join(SITE, "public", folder);
   if (!fs.existsSync(src)) fail(`pages use /${folder}/, which public/ does not have`);
-  for (const f of fs.readdirSync(src, { recursive: true })) {
+  for (const f of fs.readdirSync(src, { recursive: true }).sort()) {
     const from = path.join(src, f);
     if (!fs.statSync(from).isFile() || !PICTURE.test(f)) continue;
-    fs.mkdirSync(path.dirname(path.join(imgDir, folder, f)), { recursive: true });
-    fs.copyFileSync(from, path.join(imgDir, folder, f));
+    emit(`assets/img/${folder}/${f.split(path.sep).join("/")}`, { from });
     imgFiles++;
   }
 }
-for (const r of all) for (const p of r.used.img) if (!fs.existsSync(path.join(imgDir, p))) fail(`${r.sitePath} uses ${p}, which is not a picture file of public/`);
+for (const r of all) for (const p of r.used.img) if (!outputs.has(`assets/img${p}`)) fail(`${r.sitePath} uses ${p}, which is not a picture file of public/`);
 
 // assets/media: build media that pages, props or sheets name.
-const mediaDir = path.join(ASSETS, "media");
-emptyDir(mediaDir);
 const media = new Set([...sheetMedia, ...propsMedia]);
 for (const r of all) for (const m of r.used.media) media.add(m);
-for (const m of media) {
+for (const m of [...media].sort()) {
   const a = path.join(SITE, ".next/static/media", m);
   const b = path.join(ORACLE, ".next/static/media", m);
   if (!fs.existsSync(a)) fail(`no build file ${m}`);
   if (!fs.existsSync(b) || sha256(fs.readFileSync(a)) !== sha256(fs.readFileSync(b))) fail(`${m} differs between the builds`);
-  fs.copyFileSync(a, path.join(mediaDir, m));
+  emit(`assets/media/${m}`, { from: a });
 }
 
 // <html class>.
 const classes = new Set(all.map((r) => r.htmlClass));
 if (classes.size !== 1) fail(`pages carry different <html class>: ${[...classes].join(" | ")}`);
 
-const gen = await compileGen(path.join(ASSETS, "js", "gen"));
+const gen = await compileGen();
+for (const g of gen) emit(`assets/js/gen/${g.file}`, { data: g.code });
 
-const dirBytes = (dir) => fs.readdirSync(dir, { recursive: true }).reduce((n, f) => n + (fs.statSync(path.join(dir, f)).isFile() ? fs.statSync(path.join(dir, f)).size : 0), 0);
+// Write: only this step's own files. A file it did not write before is never overwritten (unless identical).
+const previous = fs.existsSync(SUMMARY) ? (readJson(SUMMARY).generated ?? []) : [];
+const previousSet = new Set(previous);
+const bytesOf = (source) => (source.data !== undefined ? Buffer.from(source.data) : fs.readFileSync(source.from));
+let written = 0;
+for (const [rel, source] of outputs) {
+  const file = path.join(THEME, rel);
+  const data = bytesOf(source);
+  if (fs.existsSync(file)) {
+    const existing = fs.readFileSync(file);
+    if (existing.equals(data)) continue;
+    if (!previousSet.has(rel)) fail(`${rel} exists and the exporter did not write it (.work/assets.json does not list it): move it away, then run again`);
+  }
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, data);
+  written++;
+}
+// Remove what the previous run wrote and this one no longer makes, and the folders that leaves empty.
+let removed = 0;
+for (const rel of previous) {
+  if (outputs.has(rel)) continue;
+  const file = path.join(THEME, rel);
+  if (!fs.existsSync(file)) continue;
+  fs.rmSync(file);
+  removed++;
+  for (let dir = path.dirname(file); dir.startsWith(path.join(THEME, "assets") + path.sep) && fs.readdirSync(dir).length === 0; dir = path.dirname(dir)) fs.rmdirSync(dir);
+}
+
+const bytesBy = {};
+for (const [rel, source] of outputs) {
+  const top = rel.split("/")[1] === "js" ? "js/gen" : rel.split("/")[1];
+  bytesBy[top] = (bytesBy[top] ?? 0) + bytesOf(source).length;
+}
 const summary = {
   css: cssList,
   cssIdsBySet,
@@ -157,10 +186,11 @@ const summary = {
   htmlClass: [...classes][0],
   img: { folders: [...folders].sort(), files: imgFiles },
   media: [...media].sort(),
-  gen,
-  bytes: { css: dirBytes(cssDir), fonts: dirBytes(fontDir), img: dirBytes(imgDir), media: dirBytes(mediaDir), gen: gen.reduce((n, g) => n + g.bytes, 0) },
+  gen: gen.map(({ code, ...rest }) => rest),
+  bytes: bytesBy,
+  generated: [...outputs.keys()].sort(),
 };
-writeJson(path.join(WORK, "assets.json"), summary);
+writeJson(SUMMARY, summary);
 log(
-  `assets: ${cssList.length} css file(s) from ${sheetOrder.length} sheet(s) in ${sets.size} set(s), ${fonts.size} fonts (${preloaded.size} preloaded), ${imgFiles} pictures in ${folders.size} public folders, ${media.size} build media, ${gen.length} compiled scripts, in ${((Date.now() - started) / 1000).toFixed(1)} s`,
+  `assets: ${cssList.length} css file(s) from ${sheetOrder.length} sheet(s) in ${sets.size} set(s), ${fonts.size} fonts (${preloaded.size} preloaded), ${imgFiles} pictures in ${folders.size} public folders, ${media.size} build media, ${gen.length} compiled scripts; ${outputs.size} files (${written} written, ${removed} stale removed), in ${((Date.now() - started) / 1000).toFixed(1)} s`,
 );

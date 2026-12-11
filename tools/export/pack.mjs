@@ -68,6 +68,8 @@ for (const lang of LANGS) {
     .map((f) => readJson(path.join(dir, f)))
     .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
   const pack = new PackWriter();
+  const preIds = new Set();
+  const postIds = new Set();
   const shell = {};
   const shellSeen = {};
   const differs = {};
@@ -85,6 +87,8 @@ for (const lang of LANGS) {
     const css = assets.cssIdsBySet[JSON.stringify(r.css)];
     if (!css) fail(`${r.sitePath}: its stylesheets are not in assets.json (npm run assets)`);
     const record = { key: r.key, lang, status: r.status, head: r.head, css, pre: frag(res.pre), main: res.main, post: frag(res.post), islands: res.page };
+    preIds.add(record.pre);
+    postIds.add(record.post);
     const buffer = deflate(record);
     pack.add(r.key, buffer);
     bytesWithIslands += buffer.length;
@@ -129,7 +133,7 @@ for (const lang of LANGS) {
   fs.copyFileSync(path.join(SITE, "messages", `${lang}.json`), path.join(DATA, `messages-${lang}.json`));
   const search = readJson(path.join(CRAWL, "raw", `search-${lang}.json`));
   fs.writeFileSync(path.join(DATA, `search-${lang}.json`), search.body);
-  report.langs[lang] = { records: pack.index.length, pages: records.length, shellPages: shellSeen, islandBytes };
+  report.langs[lang] = { records: pack.index.length, pages: records.length, distinctPre: preIds.size, distinctPost: postIds.size, shellPages: shellSeen, islandBytes };
   if (Object.keys(differs).length) report.shellDiffers[lang] = differs;
 }
 frags.write(path.join(DATA, "frags.pack"), path.join(DATA, "frags.idx.php"));
@@ -159,7 +163,8 @@ for (const f of fs.readdirSync(DATA).sort()) {
 }
 const manifest = {
   format: 1,
-  site: { repo: LOCK.repo, commit: LOCK.commit, stage: LOCK.stage ?? "review" },
+  // No repository name: the manifest can be read by anyone once the theme is installed.
+  site: { commit: LOCK.commit, stage: LOCK.stage ?? "review" },
   built: new Date().toISOString(),
   mediaBase: LOCK.mediaBase,
   langs: LANGS,
@@ -182,7 +187,7 @@ report.sizes = {
   seconds: (Date.now() - started) / 1000,
 };
 writeJson(path.join(WORK, "pack-report.json"), report);
-log(`pack: ${counts.el} el and ${counts.en} en records, ${fragIds.size} fragments, ${redirects.length} redirects, ${fmtBytes(total)} in data/ (page records ${fmtBytes(bytesWithIslands)} with page islands, ${fmtBytes(bytesWithoutIslands)} without), in ${report.sizes.seconds.toFixed(1)} s`);
+log(`pack: ${counts.el} el and ${counts.en} en records, ${fragIds.size} fragments (distinct pre/post: ${LANGS.map((l) => `${l} ${report.langs[l].distinctPre}/${report.langs[l].distinctPost}`).join(", ")}), ${redirects.length} redirects, ${fmtBytes(total)} in data/ (page records ${fmtBytes(bytesWithIslands)} with page islands, ${fmtBytes(bytesWithoutIslands)} without), in ${report.sizes.seconds.toFixed(1)} s`);
 if (report.conflicts.length) log(`  ${report.conflicts.length} island conflicts (slots), e.g. ${report.conflicts[0]}`);
 for (const [lang, d] of Object.entries(report.shellDiffers)) for (const [n, v] of Object.entries(d)) log(`  shell ${n} differs on ${v.pages} ${lang} pages, e.g. ${v.examples[0].page}`);
 const unmet = Object.entries(report.configNamesMet).filter(([, met]) => !met).map(([n]) => n);

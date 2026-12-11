@@ -179,6 +179,85 @@ Each family of pages has one hand-written file, and one entry of `tools/export/g
 - State is carried as the Node site carries it: `hidden`, `aria-*`, the classes and `data-*` its stylesheet reads, the address where the site keeps a choice in it. A family file keeps nothing in storage the Node site does not keep.
 - Each family has its specs in `tools/parity/behaviour/`: `<family>.spec.mjs` (interactions, proved on the oracle, then run on the theme) and `compare-<family>.spec.mjs` (what the script draws against what React draws, as trees).
 
+### 8.2 AFD.parts
+
+`parts.js` (after `gen/parts.js`, before the family files that use it) sets `window.AFD.parts`, a frozen object. Its
+pieces either **drive** markup the server drew, or **draw** new markup from the component's props: node for node what
+the server gives for the same props, in pack form (a picture is next/image's `<img>` with one file, no `srcset` or
+`sizes`, its address through `AFD.media()`). A piece patches its markup as React does: only what changed, children kept
+by key, attributes it does not draw (a picture's marks, which `pictures.js` sets) left alone. Words come from the site's
+messages: a change is drawn once they are loaded (`AFD.ui.withWords`, at once when they are); a piece drawn before then
+shows the messages' keys until they arrive and is drawn again, so draw in answer to a visitor or inside
+`AFD.ui.withWords`. Ids a piece makes are `afd-<letters><n>`. No function throws; a call on an element that is not the
+piece returns `null`. Calling a function again on an element it already drives returns the same handle, its props
+unchanged: one consumer per piece.
+
+**Wired by `parts.js` itself when it loads**, on every page that loads it: each technical table's disclosure
+(`div.ad-accordion.fb-collection-disclosure`, TechDisclosure) and each collection head's gallery
+(`[data-afd="HeadGallery"]`, its island's `images`). A family file never wires them again; `techDisclosure()` and
+`headGallery()` return their handles.
+
+**`AFD.parts.swatchGroup(target, props?)`**: drives the swatch group the page holds. `target`: its
+`fieldset.ad-optiongroup`, or an element inside it (or around it: its first group). Returns a group handle, or `null`.
+**`AFD.parts.drawSwatchGroup(props)`**: draws a new one; the consumer puts `handle.node` in the page. Both take
+SwatchGroup's props (`components/ui/Swatch/SwatchGroup.tsx`), by name; a prop left `undefined` counts as not given:
+
+| Prop | Meaning |
+| --- | --- |
+| `legend` | The group's name; `ds.colour` («Χρώμα») when empty or left out |
+| `options` | `[{ value, name, swatch: { src, width, height, alt } \| null, status?: "documented" \| "unavailable" \| "unknown", note? }]`, in order (SwatchOption). No option has a picture: the names, as a segmented control (NameOption), each unavailable one's reason once under it. Left out when driving: read from the markup, each value being the option's position (`"0"`, `"1"`…), with the legend, size, limit and lazy chips the markup shows |
+| `size` | `"sm"` (32 px), `"lg"` (64 px), or left out (48 px) |
+| `max` | Options shown before «Εμφάνιση όλων (n)»: a positive whole number; left out, all of up to eight, else eight |
+| `defaultValue` | The first choice of a group that holds its own: a value, or `null` for none; left out, the first option that can be chosen. Read only at first |
+| `value` | Given (a value, or `null` for none), the consumer holds the choice: the group shows that value and draws another only when `update({ value })` gives it |
+| `onValueChange(value)` | Called synchronously, before the group draws, when the visitor (click, Space, Enter, an arrow key, Home, End) or `select()` chooses a value other than the current one |
+| `imageSizes` | Given (any string), the chips load lazily (`loading="lazy"`; the pack keeps no `sizes`), as on the colours band's slabs |
+
+The group behaves as SwatchGroup and useRovingRadioGroup: one radio holds the tab stop (`tabindex="0"`): the chosen one,
+else the first that can be chosen, also when the chosen one waits in the hidden rest (checked again whenever the group's
+markup changes); the arrow keys move and choose, wrapping, Home and End go to the ends, all skipping unavailable options
+and those hidden in the rest, and only from a radio (a key on «Εμφάνιση όλων» is the browser's); a click on an unavailable
+option does nothing; «Εμφάνιση όλων (n)» shows and hides the rest (`hidden`, `aria-expanded`); the legend's `<output>`
+names the chosen option. The group handle:
+
+| Member | Is |
+| --- | --- |
+| `element` | The fieldset; `null` while the group has no option (it then draws nothing) |
+| `node` | What stands in the page for the group: the fieldset, or, while it has no option, an empty comment keeping its place (`update()` with options puts the fieldset back there) |
+| `value`, `options` | The chosen value (`null`: none), the options |
+| `select(value)` | Chooses as the visitor does: held when the group holds its own choice, `onValueChange` when the value changes |
+| `update(props)` | A re-render with these props merged in, as React re-renders the component: options swapped (each radio keeps its element, focus and marks while its value stays), a new `value`, legend, size, limit… `value: undefined` gives the choice back to the group |
+
+**`AFD.parts.gallery(target, props?)`**: drives the gallery the page holds. `target`: its `.ad-gallery`, or an element
+inside or around it. Returns a gallery handle, or `null` (no gallery, no image). **`AFD.parts.drawGallery(props)`**:
+draws a new one (`handle.element`), or `null` without an image. Both take Gallery's props (`components/ui/Gallery`):
+
+| Prop | Meaning |
+| --- | --- |
+| `images` | `[{ image: { src, width, height, alt, position? }, shown?: [{ role, product, size?, href? }] }]` (GalleryImage, the «Στη φωτογραφία» rows of Shown: `role` a key of `ds.roles` or words as they are, `href` a site path). Left out when driving: read from the thumbnails, with no rows |
+| `className` | The page's modifier after `ad-gallery` (`fb-product-gallery site-gallery--contain`); read from the markup when driving |
+| `current` | Given, the consumer holds the image shown: the gallery moves only when `update({ current })` gives it, without announcing it |
+| `onCurrentChange(index)` | Called synchronously with the position the visitor moved to (a thumbnail, previous, next, ← or →), wrapped into range, before the gallery draws |
+
+The gallery behaves as Gallery: a thumbnail shows its image; previous and next wrap; ← and → step while focus is on the
+gallery or inside it (a click on the stage focuses the gallery, `tabindex="-1"`), not with Alt, Ctrl or Meta; every move
+by the visitor, also to the image already shown, is announced in the polite region («Εικόνα 2 από 5: <alt>»), held or
+not. Each move redraws the stage's picture (one `<img>`, its attributes changed), the counter, `aria-current` and the
+rows. The gallery handle: `element`; `current`; `images`; `show(index)` (moves as the visitor does: told, announced);
+`update(props)` (a re-render with these props merged in).
+
+| Function | Returns |
+| --- | --- |
+| `AFD.parts.shown(rows)` | The «Στη φωτογραφία» list (`div.ad-shown`) for Shown's `items`, or `null` for none |
+| `AFD.parts.optionNote(option)` | The line under an option's name (useOptionNote): its `note`, else `tpl.swatch.unavailable` or `ds.onRequest` for its state, else `undefined` |
+| `AFD.parts.techDisclosure(target)` | The technical disclosure's `AFD.ui.disclosure` handle (`button`, `panel`, `open`, `setOpen`, `toggle`, `subscribe`), or `null`; `target`: its `.fb-collection-disclosure` or an element inside or around it |
+| `AFD.parts.headGallery(target)` | `{ element, gallery }` of a `[data-afd="HeadGallery"]`: the gallery holding its choice, the record's caption of the image shown after it (`p.fb-collection-caption`), or `null` |
+
+`AFD.lib.parts` (`gen/parts.js`, `components/ui/Swatch/options.ts`): `radioOptions(options)`, `firstChoice(options)`,
+`listsNamesOnly(options)`, `splitAtMax(options, max?)` (throws on a `max` that is not a positive whole number). What a
+chip's and a contained picture's pixels mark on their frame once loaded (ChipImage, ContainedImage) is `pictures.js`'s,
+also for pictures these pieces draw.
+
 ## 9. Checks
 
 - **Markup**: `tools/parity/dom.mjs <site path…>` loads each path from the oracle and from WordPress and compares the body as trees. Ignored: scripts, comments, the hidden boundary, `$ACTION…` inputs, the enquiry form's `token` value and `data-afd-form`, `src`/`srcset`/`sizes` of `<img>`, island marks and slots, a trailing slash and the origin in `href`/`action`. A 404's server HTML has an empty body (Next.js draws Not found in the browser from its payload): the oracle's side of a 404 is the page as the browser draws it. `%%ALT:<lang>%%` compares as the record's `head.alternates[<lang>]`; on a 404 the oracle's language links name the missing address and the theme's the language's home, a difference accepted by rule.

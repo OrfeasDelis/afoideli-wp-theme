@@ -186,12 +186,19 @@
     );
   }
 
-  /** Focus that waits for what the change starts, as useFocusAfterRender moves it once React has drawn the change. */
+  /**
+   * Focus that waits for what the change starts, as useFocusAfterRender moves it once React has drawn the change: React
+   * draws a visitor's change and runs its effects before the event's own default action (following a link to #enquiry),
+   * so the focus moves in a microtask, once the handler has drawn the change, and not after the link was followed.
+   */
   const focusLater = (target) =>
-    setTimeout(() => {
-      const element = target();
-      if (element instanceof HTMLElement && element.isConnected) element.focus();
-    }, 0);
+    // After the draw the change asked for, which waits for the site's words when they are not loaded yet.
+    withWords(() =>
+      queueMicrotask(() => {
+        const element = target();
+        if (element instanceof HTMLElement && element.isConnected) element.focus();
+      }),
+    );
 
   /** Contact's preset, from its address (components/pages/contact-preset.ts): a value given once, and one the site offers. */
   function contactPreset(props, categories) {
@@ -601,7 +608,24 @@
         if (!(link instanceof HTMLAnchorElement) || link.hash !== PERMALINK || link.pathname !== w.location.pathname) return;
         dispatch({ kind: "open", type: pageType });
         render();
-        focusLater(chosenType);
+        // The site's buttons that are links (.ad-btn, components/ui/Button) are Next.js's links: a plain click on one to
+        // #enquiry on the same page adds the address to the history and scrolls the band into view, without following
+        // the fragment, which in Chromium would take focus from the request type (a fragment that cannot take focus
+        // clears it). Other links (a.button in the content's words) are followed by the browser, as on the site.
+        const nextLink = link.classList.contains("ad-btn") && !link.hasAttribute("download") && (link.target === "" || link.target === "_self");
+        if (nextLink && !event.defaultPrevented && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+          event.preventDefault();
+          w.history.pushState(w.history.state, "", link.href);
+          const band = d.getElementById(PERMALINK.slice(1));
+          if (band !== null) band.scrollIntoView();
+        }
+        // Focus goes to the chosen type at once, as the site moves it before the link is followed, whether or not the
+        // site's words have come for the draw: the radio is there, drawn checked when they come.
+        const chosen = state.type;
+        queueMicrotask(() => {
+          const radio = Array.from(form.querySelectorAll("input[type='radio'][name='type']")).find((input) => input.value === chosen);
+          if (radio !== undefined) radio.focus();
+        });
       });
     }
 

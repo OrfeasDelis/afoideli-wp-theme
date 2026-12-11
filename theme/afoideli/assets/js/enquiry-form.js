@@ -55,6 +55,8 @@
    */
   let contacts = null;
   let contactsLoad = null;
+  /** Whether a form draws as it starts (Contact's preset and saved list, a band opened at #enquiry): ready waits for it. */
+  let startDraws = false;
   /** Reads them, once, when a visitor first touches a form or an answer comes. */
   function loadContacts() {
     if (contactsLoad === null) {
@@ -471,7 +473,10 @@
       drawSubmit();
       drawNotice();
     }
-    const render = () => withWords(draw);
+    const render = () => {
+      if (AFD.enquiry.ready === false) startDraws = true;
+      withWords(draw);
+    };
 
     // ---- Behaviour (useLiveEnquiryForm.ts).
 
@@ -698,8 +703,13 @@
           .then(begin),
       );
     }
+    // Ready once every form is set up and drawn as it starts: a draw waits for the site's words, and the flag after it.
     Promise.all(waits).then(() => {
-      AFD.enquiry.ready = true;
+      const done = () => {
+        AFD.enquiry.ready = true;
+      };
+      if (startDraws) withWords(done);
+      else done();
     });
   }
 

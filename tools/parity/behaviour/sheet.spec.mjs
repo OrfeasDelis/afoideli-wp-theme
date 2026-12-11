@@ -26,9 +26,13 @@ const thumb = (page, index) => page.locator(".fb-product-stage .ad-gallery__thum
 /** The status line's words for a notice (site.finishLink). */
 const notice = (lang, kind, finish) => words(lang).site.finishLink[kind].replace("{finish}", finish);
 
-/** Each group's checked radio (-1: none) and tab stop. */
-const choices = (page) =>
-  groups(page).evaluateAll((all) =>
+/**
+ * Each group's checked radio (-1: none) and tab stop. The theme draws a change once the site's words are there (they load
+ * at the visitor's first sign of use): on the theme the state is read once they are; on the Node site there is no wait.
+ */
+const choices = async (page) => {
+  await page.evaluate(() => (window.AFD && window.AFD.messages ? window.AFD.messages().catch(() => undefined) : undefined));
+  return groups(page).evaluateAll((all) =>
     all.map((fieldset) => {
       const radios = Array.from(fieldset.querySelectorAll('[role="radio"]'));
       return {
@@ -38,6 +42,7 @@ const choices = (page) =>
       };
     }),
   );
+};
 
 for (const [lang, prefix] of LANGS) {
   test(`${lang}: a finish chosen shows its photograph and the status line says so; a photograph chosen selects its finish`, async ({ page, site }) => {

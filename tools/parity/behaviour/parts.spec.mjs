@@ -20,9 +20,13 @@ const ITACA = "/collections/ceramica-cielo-itaca";
 const sheetGroup = (page, index = 0) => page.locator(".fb-product-options > fieldset.ad-optiongroup").nth(index);
 const radiosOf = (group) => group.locator('[role="radio"]');
 
-/** The checked radio's position in a group, and the one holding the tab stop. */
-const stateOf = (group) =>
-  group.evaluate((fieldset) => {
+/**
+ * The checked radio's position in a group, and the one holding the tab stop. The theme draws a change once the site's
+ * words are there (they load at the visitor's first sign of use): on the theme the state is read once they are.
+ */
+const stateOf = async (group) => {
+  await group.page().evaluate(() => (window.AFD && window.AFD.messages ? window.AFD.messages().catch(() => undefined) : undefined));
+  return group.evaluate((fieldset) => {
     const radios = Array.from(fieldset.querySelectorAll('[role="radio"]'));
     return {
       checked: radios.findIndex((radio) => radio.getAttribute("aria-checked") === "true"),
@@ -31,6 +35,7 @@ const stateOf = (group) =>
       output: fieldset.querySelector(":scope > legend > output")?.textContent ?? null,
     };
   });
+};
 
 /** On the theme, drives a group that a family file not in this build would drive, through the API, as it will. */
 async function driven(page, site, selector) {

@@ -899,25 +899,28 @@ section("The form posted without scripts: never sent, never silently");
 {
   const words = JSON.parse(fs.readFileSync(path.join(THEME_DATA, "messages-el.json"), "utf8")).site.enquiry;
   const wordsEn = JSON.parse(fs.readFileSync(path.join(THEME_DATA, "messages-en.json"), "utf8")).site.enquiry;
-  const post = async (pagePath, lang, wordsOf) => {
+  const post = async (pagePath, lang, wordsOf, query = "") => {
     const before2 = new Set(mailFiles());
     const data = new FormData();
     for (const [key, value] of form({ page: pagePath, lang, items: pagePath.includes("/products/") ? [{ kind: "page" }] : [] })) data.append(key, value);
     data.append("$ACTION_ID_0123abcd", "");
-    const response = await fetch(`${wp.url}${pagePath}/`, { method: "POST", body: data, headers: { "X-Forwarded-For": nextAddress() } });
+    const response = await fetch(`${wp.url}${pagePath}/${query}`, { method: "POST", body: data, headers: { "X-Forwarded-For": nextAddress() } });
     const html = await response.text();
     const notice = html.indexOf('<div class="ad-notice ad-notice--error" role="status" tabindex="-1">');
     const form2 = html.indexOf('data-afd-form="enquiry"');
     const end = html.indexOf("</form>", form2);
     const sent = mailFiles().filter((file) => !before2.has(file)).length;
     check(
-      `${lang} ${pagePath}: the page, its form's notice the refusal with the contacts, nothing sent, not cached`,
+      `${lang} ${pagePath}${query}: the page, its form's notice the refusal with the contacts, nothing sent, not cached`,
       response.status === 200 && notice > form2 && notice < end && html.includes(wordsOf.notSentTitle) && html.includes("site-enquiry__contacts") && sent === 0 && /no-store|no-cache/.test(response.headers.get("cache-control") ?? "") && !html.includes(BASE_FIELDS.name),
       `${response.status} notice at ${notice}, form ${form2}–${end}, ${sent} emails, ${response.headers.get("cache-control")}`,
     );
   };
   await post("/contact", "el", words);
   await post(`/en${products[0]}`, "en", wordsEn);
+  // Pages answer at their address whatever their query, WordPress's query variables too (w, m, p).
+  await post("/contact", "el", words, "?type=samples&m=202612&p=1");
+  await post("/collections/ceramica-cielo-itaca", "el", words, "?t=cabinet&w=87");
   const plain = await fetch(`${wp.url}/brands/`, { method: "POST", body: new URLSearchParams({ lang: "el", token: "x" }) });
   const plainHtml = await plain.text();
   check("a page without a form posted to: the page as it is", plain.status === 200 && !plainHtml.includes("ad-notice--error\" role=\"status\" tabindex"), `${plain.status}`);

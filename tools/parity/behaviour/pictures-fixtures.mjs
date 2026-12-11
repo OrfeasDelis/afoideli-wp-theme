@@ -189,10 +189,10 @@ export function pictureAddresses(sitePath) {
  * Answers the picture store's pictures on a target, after its stub (site.stubPictures): an address of `chosen` (address →
  * a picture's name, or "fail" for a 404) with that picture; with `every` (true, or address → name), any other address
  * with the picture `rotated` (or that function) chooses for it; the rest falls back to the stub. With `foreign`, the
- * theme-side store lets no other origin
- * read its pictures: its answers name another origin (Playwright gives an answer that names none the page's own).
- * `requests`, when given, receives each theme-side request as { address, cors } (cors: asked for in CORS mode, with an
- * Origin header: pictures.js's probe).
+ * theme-side store lets no other origin read its pictures: every answer names another origin (Playwright gives an
+ * answer that names none the page's own), the photograph where no test chose a picture. `requests`, when given,
+ * receives each theme-side request as { address, cors } (cors: asked for in CORS mode, with an Origin header:
+ * pictures.js's probe).
  */
 export async function answerPictures(context, site, { chosen = new Map(), every = false, foreign = false, requests = null } = {}) {
   const choose = typeof every === "function" ? every : every ? rotated : () => null;
@@ -211,13 +211,11 @@ export async function answerPictures(context, site, { chosen = new Map(), every 
       const headers = { "access-control-allow-origin": foreign ? "https://elsewhere.invalid" : "*" };
       const name = pictureFor(route.request().url());
       if (name === null && !foreign) return route.fallback();
-      return name === null ? route.fulfill({ status: 200, contentType: "image/png", headers, body: STUB }) : answer(route, name, headers);
+      // An address no test chose, from a store that names another origin: the photograph, which no test marks anyway.
+      return answer(route, name ?? "photo", headers);
     });
   }
 }
-
-/** The stub's picture (fixtures.mjs): what an address no test chose shows. */
-const STUB = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEklEQVR42mNgYGDQ0NAAYwYGAAaeAPH+/QhtAAAAAElFTkSuQmCC", "base64");
 
 /**
  * Brings the page's pictures in: scrolls through it a window at a time (at once: the site scrolls smoothly), waiting at

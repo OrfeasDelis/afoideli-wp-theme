@@ -21,10 +21,15 @@
     "wp:stop": "node tools/wp/stop.mjs",
     "wp:log": "node tools/wp/log.mjs",
     "wp:fixture": "node tools/wp/fixture.mjs",
-    "zip": "node tools/zip.mjs"
+    "zip": "node tools/zip.mjs",
+    "behaviour": "node tools/parity/behaviour/run.mjs",
+    "dev": "node tools/dev/serve.mjs"
   },
   "dependencies": {
     "esbuild": "0.28.2",
     "parse5": "8.0.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0"
   }
 }

@@ -1,0 +1,11 @@
+{
+  "core": ["gen/enquiry.js", "gen/saved-list.js", "gen/search.js", "core.js"],
+  "islands": {
+    "Hero": ["home.js"],
+    "BrandLine": ["home.js"],
+    "HomeBrowse": ["home.js"]
+  },
+  "keys": {
+    "/search": ["search-page.js"]
+  }
+}

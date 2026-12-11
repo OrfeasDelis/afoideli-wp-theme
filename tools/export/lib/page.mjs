@@ -1,5 +1,6 @@
 // Turns one page of the instrumented site, as `next start` answered it, into a crawl-store record (SPEC 3, 3.1 rules
 // 1 to 3, the head), with the island markers still in place. Every change is a splice (lib/html.mjs).
+import { LANGS } from "./common.mjs";
 import { attr, childNodesOf, Edits, escapeAttr, findAll, isComment, isElement, isText, parseDocument, walk } from "./html.mjs";
 
 const FILE_EXT = /\.(pdf|jpe?g|png|webp|gif|svg|avif|zip|dwg|dxf|docx?|xlsx?|mp4|webm|woff2?)$/i;
@@ -97,6 +98,33 @@ export function headOf(html, { mediaBase }) {
   return extractHead(headEl, mediaBase, null, []);
 }
 
+/** Every node drawn between the start and end markers of the islands of one name (their sibling run and descendants). */
+function islandNodes(body, name) {
+  const out = new Set();
+  walk(body, (n) => {
+    if (!isElement(n) || n.tagName !== "template" || attr(n, "data-afd-start") !== name) return true;
+    const siblings = childNodesOf(n.parentNode);
+    let depth = 0;
+    for (let i = siblings.indexOf(n) + 1; i < siblings.length; i++) {
+      const s = siblings[i];
+      if (isElement(s) && s.tagName === "template") {
+        if (attr(s, "data-afd-start") === name) depth++;
+        if (attr(s, "data-afd-end") === name && depth-- === 0) break;
+      }
+      walk(s, (d) => {
+        out.add(d);
+      });
+    }
+    return false;
+  });
+  return out;
+}
+
+function insideMain(node) {
+  for (let p = node.parentNode; p; p = p.parentNode) if (p.tagName === "main") return true;
+  return false;
+}
+
 /**
  * Processes a page. Returns { htmlClass, head, css, pre, main, post, links, used, problems, islandsSeen }.
  * `links` are the internal site paths the page links to (without query and hash), for the crawl.
@@ -116,6 +144,10 @@ export function processPage(html, { mediaBase }) {
   const edits = new Edits(html);
   const mains = [];
   const enquiryForms = new Set();
+
+  // The footer's language links (FooterLanguages): "this page in each language".
+  const languageLinks = islandNodes(body, "FooterLanguages");
+  let altLinks = 0;
 
   // The leading hidden boundary: the body's first element, a <div hidden> holding no element.
   const firstEl = body.childNodes.find((n) => isElement(n));
@@ -139,7 +171,21 @@ export function processPage(html, { mediaBase }) {
       return false;
     }
     if (tag === "main") mains.push(n);
-    if (attr(n, "nonce") !== null) edits.removeAttr(n, "nonce");
+    // Attributes a rule below has edited: no attribute is edited twice.
+    const touched = new Set();
+    const setAttr = (name, value) => {
+      touched.add(name);
+      edits.setAttr(n, name, value);
+    };
+    const setAttrRaw = (name, raw) => {
+      touched.add(name);
+      edits.setAttrRaw(n, name, raw);
+    };
+    const removeAttr = (name) => {
+      touched.add(name);
+      edits.removeAttr(n, name);
+    };
+    if (attr(n, "nonce") !== null) removeAttr("nonce");
     if (tag === "input" && (attr(n, "name") ?? "").startsWith("$ACTION")) {
       let f = parent;
       while (f && f.tagName !== "form") f = f.parentNode;
@@ -147,17 +193,17 @@ export function processPage(html, { mediaBase }) {
       edits.removeNode(n);
       return false;
     }
-    if ((tag === "a" || tag === "area") && attr(n, "href") !== null) rewriteHref(n, "href");
-    if (tag === "form" && attr(n, "action") !== null) rewriteHref(n, "action");
+    if ((tag === "a" || tag === "area") && attr(n, "href") !== null) rewriteHref(n, "href", setAttr, setAttrRaw);
+    if (tag === "form" && attr(n, "action") !== null) rewriteHref(n, "action", setAttr, setAttrRaw);
     if (tag === "img") {
       const src = attr(n, "src");
       if (src !== null) {
         const token = fileToken(unoptimized(src), mediaBase, used);
-        if (token) edits.setAttr(n, "src", token);
+        if (token) setAttr("src", token);
         else if (!src.startsWith("data:")) problems.push(`img src not the site's own: ${src.slice(0, 120)}`);
       }
-      if (attr(n, "srcset") !== null) edits.removeAttr(n, "srcset");
-      if (attr(n, "sizes") !== null) edits.removeAttr(n, "sizes");
+      if (attr(n, "srcset") !== null) removeAttr("srcset");
+      if (attr(n, "sizes") !== null) removeAttr("sizes");
     }
     if (tag === "source" || tag === "picture" || tag === "video" || tag === "audio" || tag === "iframe" || tag === "object") {
       problems.push(`<${tag}> is not handled by pack format 1`);
@@ -168,7 +214,15 @@ export function processPage(html, { mediaBase }) {
         const token = fileToken(unoptimized(u), mediaBase, used);
         return token ? `url(${q}${token}${q})` : whole;
       });
-      if (rewritten !== style) edits.setAttr(n, "style", rewritten);
+      if (rewritten !== style) setAttr("style", rewritten);
+    }
+    // An address on the picture store, wherever it stands (a link to a colour chart, a data-* value): %%MEDIA%%.
+    for (const a of n.attrs) {
+      if (touched.has(a.name) || !a.value.startsWith(`${mediaBase}/`)) continue;
+      const rest = a.value.slice(mediaBase.length);
+      if (rest.startsWith("/media/")) used.store.add(rest.split(/[?#]/)[0]);
+      else problems.push(`<${tag} ${a.name}> names the picture store outside /media/: ${rest.slice(0, 120)}`);
+      setAttr(a.name, `%%MEDIA%%${rest}`);
     }
     // An address of the build that no rule above rewrote.
     for (const a of n.attrs) {
@@ -179,18 +233,31 @@ export function processPage(html, { mediaBase }) {
     return true;
   });
 
-  function rewriteHref(n, name) {
+  function rewriteHref(n, name, setAttr, setAttrRaw) {
     const value = attr(n, name);
     const parts = linkToken(value);
     if (parts === null) return;
     if (FILE_EXT.test(parts.path) || parts.path.startsWith("/_next/")) {
       const token = fileToken(parts.path, mediaBase, used);
-      if (token) edits.setAttr(n, name, token + parts.query + parts.hash);
+      if (token) setAttr(name, token + parts.query + parts.hash);
       else problems.push(`<${n.tagName} ${name}> to a build address no rule covers: ${value}`);
       return;
     }
     links.add(parts.path);
-    edits.setAttrRaw(n, name, `%%URL:${escapeAttr(parts.path)}%%${escapeAttr(parts.query)}${escapeAttr(parts.hash)}`);
+    // A language switch outside <main> (an <a hreflang>) to this page in that language: %%ALT:<lang>%%. The footer's
+    // language links are switches by definition, also where the page names no language version (Not found).
+    const lang = n.tagName === "a" ? attr(n, "hreflang") : null;
+    if (lang !== null && LANGS.includes(lang) && parts.query === "" && !insideMain(n)) {
+      const alternate = head.alternates[lang] ?? null;
+      const switcher = languageLinks.has(n);
+      if ((alternate !== null && parts.path === alternate) || (switcher && alternate === null)) {
+        altLinks++;
+        setAttrRaw(name, `%%ALT:${lang}%%${escapeAttr(parts.hash)}`);
+        return;
+      }
+      if (switcher) problems.push(`a language link to ${parts.path}, where the page's ${lang} version is ${alternate}`);
+    }
+    setAttrRaw(name, `%%URL:${escapeAttr(parts.path)}%%${escapeAttr(parts.query)}${escapeAttr(parts.hash)}`);
   }
 
   // The enquiry form: a Server Action's form (it carried $ACTION inputs). Its token is the Node server's signature of
@@ -233,5 +300,6 @@ export function processPage(html, { mediaBase }) {
     used: { img: [...used.img], media: [...used.media], store: [...used.store] },
     problems,
     enquiryForms: enquiryForms.size,
+    altLinks,
   };
 }

@@ -41,9 +41,15 @@ const frag = (id) => inflate(frags, frags.index.get(id));
 const redirects = readJson(path.join(DATA, "redirects.json"));
 const redirectFrom = new Set(redirects.map((r) => r.from));
 
-/** A pack address back to the site's: tokens resolved as the oracle writes them. */
-function untoken(value) {
+/**
+ * A pack address back to the site's: tokens resolved as the oracle writes them. %%ALT:<lang>%% is the record's
+ * alternate in that language; where the record names none (Not found), the theme prints the language's home, and the
+ * value is marked (ALT_MARK) for the comparison to accept by rule.
+ */
+const ALT_MARK = "\u0001ALT:";
+function untoken(value, alternates = {}) {
   return value
+    .replace(/%%ALT:(el|en)%%/g, (whole, lang) => alternates[lang] ?? `${ALT_MARK}${lang}\u0001`)
     .replace(/%%URL:(.*?)%%/g, "$1")
     .replace(/%%THEME%%\/assets\/img\//g, "/")
     .replace(/%%THEME%%\/assets\/media\//g, "/_next/static/media/")
@@ -113,15 +119,16 @@ function children(node, side, isBody) {
   return out;
 }
 
-function attrs(el, side, origin) {
+function attrs(el, side, origin, alternates) {
   const map = new Map();
   for (const a of el.attrs) {
     let { name, value } = a;
     if (name === "data-afd" || name === "data-afd-i" || name === "data-afd-form" || name === "nonce") continue;
     if (el.tagName === "img" && (name === "srcset" || name === "sizes")) continue;
     if (el.tagName === "input" && name === "value" && attr(el, "name") === "token") continue;
-    if (el.tagName === "img" && name === "src") value = side === "pack" ? untoken(value) : unoptimized(value);
-    if (name === "href" || name === "action") value = normLink(side === "pack" ? untoken(value) : value, origin);
+    if (el.tagName === "img" && name === "src") value = side === "pack" ? untoken(value, alternates) : unoptimized(value);
+    else if (name === "href" || name === "action") value = normLink(side === "pack" ? untoken(value, alternates) : value, origin);
+    else if (side === "pack" && value.includes("%%")) value = untoken(value, alternates);
     if (name === "style") value = normStyle(value);
     map.set(name, value);
   }
@@ -159,11 +166,17 @@ function compareTrees(o, p, ctx, where, diffs, isBody = false) {
       diffs.push(`${at}: <${a.tagName}> against <${b.tagName}>`);
       continue;
     }
-    const aa = attrs(a, "oracle", ctx.origin);
-    const ba = attrs(b, "pack", ctx.origin);
+    const aa = attrs(a, "oracle", ctx.origin, ctx.alternates);
+    const ba = attrs(b, "pack", ctx.origin, ctx.alternates);
     for (const k of new Set([...aa.keys(), ...ba.keys()])) {
       if (!aa.has(k) || !ba.has(k)) diffs.push(`${at}: attribute ${k} ${aa.has(k) ? "missing in the pack" : "extra in the pack"}`);
-      else if (!sameWithIds(aa.get(k), ba.get(k), ctx)) diffs.push(`${at}: ${k}=${JSON.stringify(aa.get(k).slice(0, 150))} against ${JSON.stringify(ba.get(k).slice(0, 150))}`);
+      else if (ba.get(k).startsWith(ALT_MARK) && ctx.altAccept) {
+        // Not found's language links: the oracle names the missing address in each language, the theme that
+        // language's home. Accepted by rule (SPEC 9), counted, never silent.
+        const lang = ba.get(k).slice(ALT_MARK.length, -1);
+        if (aa.get(k) === ctx.altAccept[lang]) ctx.accepted.push(`${at}: ${k} ${aa.get(k)} (the missing address) against %%ALT:${lang}%% (the ${lang} home)`);
+        else diffs.push(`${at}: ${k}=${JSON.stringify(aa.get(k))} against %%ALT:${lang}%%`);
+      } else if (!sameWithIds(aa.get(k), ba.get(k), ctx)) diffs.push(`${at}: ${k}=${JSON.stringify(aa.get(k).slice(0, 150))} against ${JSON.stringify(ba.get(k).slice(0, 150))}`);
     }
     compareTrees(a, b, ctx, at, diffs);
   }
@@ -205,12 +218,13 @@ function selfTest(oracleHtml, rec) {
   ];
   const body = packBody(rec);
   const base = [];
-  compareTrees(bodyOf(oracleHtml), bodyOf(body), { o2p: new Map(), p2o: new Map(), origin: "http://localhost:3202" }, "body", base, true);
+  const fresh = () => ({ o2p: new Map(), p2o: new Map(), origin: "http://localhost:3202", alternates: rec.head.alternates, accepted: [] });
+  compareTrees(bodyOf(oracleHtml), bodyOf(body), fresh(), "body", base, true);
   return mutations.map(([name, f]) => {
     const mutated = f(body);
     if (mutated === body) return { name, detected: null };
     const diffs = [];
-    compareTrees(bodyOf(oracleHtml), bodyOf(mutated), { o2p: new Map(), p2o: new Map(), origin: "http://localhost:3202" }, "body", diffs, true);
+    compareTrees(bodyOf(oracleHtml), bodyOf(mutated), fresh(), "body", diffs, true);
     return { name, detected: diffs.length > base.length };
   });
 }
@@ -229,7 +243,15 @@ async function checkA() {
           results.push({ lang, key, diffs: ["not in the pack"] });
           continue;
         }
-        const ctx = { o2p: new Map(), p2o: new Map(), origin: server.origin };
+        const notFound = key === "/__not-found";
+        const ctx = {
+          o2p: new Map(),
+          p2o: new Map(),
+          origin: server.origin,
+          alternates: rec.head.alternates,
+          altAccept: notFound ? Object.fromEntries(LANGS.map((l) => [l, sitePathOf(l, NOT_FOUND_PAGE)])) : null,
+          accepted: [],
+        };
         let oracleHtml;
         let oracleStatus;
         let oracleHeadHtml;
@@ -253,7 +275,7 @@ async function checkA() {
         // A 404's server head names no image: its body is drawn in the browser. The record's preloads are its frame's.
         diffs.push(...compareHead(key === "/__not-found" ? { ...rec.head, preload: [] } : rec.head, oracleHead));
         compareTrees(bodyOf(oracleHtml), bodyOf(packBody(rec)), ctx, "body", diffs, true);
-        results.push({ lang, key, diffs, ids: ctx.o2p.size });
+        results.push({ lang, key, diffs, ids: ctx.o2p.size, accepted: ctx.accepted });
         if (selfTests.length < 2 && ["/products/zucchetti-z94281", "/collections/zucchetti-octo-x"].includes(key)) selfTests.push({ page: sitePathOf(lang, key), mutations: selfTest(oracleHtml, rec) });
       }
     }
@@ -270,12 +292,14 @@ async function checkA() {
     pagesWithDifferences: differing.length,
     differences: differing.reduce((n, r) => n + r.diffs.length, 0),
     reactIdsMapped: results.reduce((n, r) => n + (r.ids ?? 0), 0),
+    acceptedByRule: results.flatMap((r) => (r.accepted ?? []).map((a) => `${sitePathOf(r.lang, r.key)}: ${a}`)),
     details: differing.map((r) => ({ page: sitePathOf(r.lang, r.key), diffs: r.diffs })),
   };
   const tried = selfTests.flatMap((t) => t.mutations.filter((m) => m.detected !== null));
   log(`a) comparator self-test: ${tried.length - missed.length} of ${tried.length} planted differences found${missed.length ? ` (missed: ${missed.join("; ")})` : ""}`);
   if (missed.length || tried.length === 0) failed = true;
-  log(`a) ${results.length} pages compared with the oracle: ${report.a.differences} differences on ${differing.length} pages (${report.a.reactIdsMapped} React ids mapped)`);
+  log(`a) ${results.length} pages compared with the oracle: ${report.a.differences} differences on ${differing.length} pages (${report.a.reactIdsMapped} React ids mapped); ${report.a.acceptedByRule.length} accepted by rule`);
+  for (const a of report.a.acceptedByRule) log(`   accepted: ${a}`);
   for (const d of report.a.details.slice(0, 10)) log(`   ${d.page}: ${d.diffs.slice(0, 3).join(" | ")}`);
   if (report.a.differences > 0) failed = true;
 }
@@ -328,6 +352,10 @@ function checkCD() {
   let urlTokens = 0;
   let mediaTokens = 0;
   let themeTokens = 0;
+  let altTokens = 0;
+  const altProblems = [];
+  const absoluteStore = new Map();
+  const mediaOutside = new Map();
   const scan = (html, from) => {
     for (const m of html.matchAll(/%%URL:(.*?)%%/g)) {
       urlTokens++;
@@ -339,10 +367,12 @@ function checkCD() {
       if (u.from.length < 3 && !u.from.includes(from)) u.from.push(from);
       unknown.set(sitePath, u);
     }
-    for (const m of html.matchAll(/%%MEDIA%%(\/media\/[^"'\s)?#]+)/g)) {
+    for (const m of html.matchAll(/%%MEDIA%%([^"'\s)?#]*)/g)) {
       mediaTokens++;
-      if (!media.has(m[1])) badMedia.set(m[1], from);
+      if (!m[1].startsWith("/media/")) mediaOutside.set(m[1], from);
+      else if (!media.has(m[1])) badMedia.set(m[1], from);
     }
+    if (html.includes(LOCK.mediaBase)) absoluteStore.set(from, (html.match(new RegExp(LOCK.mediaBase.replace(/[.]/g, "\\."), "g")) ?? []).length);
     for (const m of html.matchAll(/%%THEME%%\/([^"'\s)?#]+)/g)) {
       themeTokens++;
       if (!fs.existsSync(path.join(THEME, m[1]))) badTheme.set(m[1], from);
@@ -354,11 +384,22 @@ function checkCD() {
       const from = sitePathOf(lang, key);
       scan(rec.main, from);
       for (const p of rec.head.preload) scan(p.href, from);
+      // %%ALT:<lang>%% in its frame: the record's alternate in that language is a key of that language (or the record
+      // names none: /__frame and /__not-found, where the theme prints the language's home).
+      for (const m of `${frag(rec.pre)}${rec.main}${frag(rec.post)}`.matchAll(/%%ALT:([a-z]+)%%/g)) {
+        altTokens++;
+        const alt = rec.head.alternates?.[m[1]];
+        if (alt === undefined || alt === null) {
+          if (key !== "/__frame" && key !== "/__not-found") altProblems.push(`${from}: %%ALT:${m[1]}%% but no ${m[1]} alternate`);
+        } else if (!LANGS.includes(m[1]) || !packs[m[1]].index.has(splitPath(alt).key)) altProblems.push(`${from}: %%ALT:${m[1]}%% leads to ${alt}, not a key`);
+      }
     }
   }
   for (const [id, loc] of frags.index) scan(inflate(frags, loc), `fragment ${id}`);
   report.c = {
     urlTokens,
+    altTokens,
+    altProblems,
     unknownTargets: [...unknown].map(([p, v]) => ({
       path: p,
       count: v.count,
@@ -371,12 +412,23 @@ function checkCD() {
     })),
   };
   const unexplained = report.c.unknownTargets.filter((u) => u.reason === "not crawled");
-  log(`c) ${urlTokens} link tokens; ${unknown.size} targets neither a key nor a redirect source (${unexplained.length} without a reason)`);
+  log(`c) ${urlTokens} link tokens; ${unknown.size} targets neither a key nor a redirect source (${unexplained.length} without a reason); ${altTokens} %%ALT%% links, ${altProblems.length} problems`);
+  for (const p of altProblems.slice(0, 5)) log(`   ${p}`);
+  if (altProblems.length) failed = true;
   for (const u of report.c.unknownTargets.slice(0, 10)) log(`   ${u.path} (${u.count}×, ${u.reason}), e.g. from ${u.from[0]}`);
   if (unexplained.length) failed = true;
-  report.d = { mediaTokens, themeTokens, notInMediaManifest: [...badMedia].map(([p, f]) => ({ path: p, from: f })), missingThemeFiles: [...badTheme].map(([p, f]) => ({ path: p, from: f })) };
-  log(`d) ${mediaTokens} %%MEDIA%% addresses (${badMedia.size} not in the media manifest), ${themeTokens} %%THEME%% addresses (${badTheme.size} missing files)`);
-  if (badMedia.size || badTheme.size) failed = true;
+  report.d = {
+    mediaTokens,
+    themeTokens,
+    notInMediaManifest: [...badMedia].map(([p, f]) => ({ path: p, from: f })),
+    mediaOutsideMediaFolder: [...mediaOutside].map(([p, f]) => ({ path: p, from: f })),
+    absoluteStoreAddresses: [...absoluteStore].map(([f, n]) => ({ from: f, count: n })),
+    missingThemeFiles: [...badTheme].map(([p, f]) => ({ path: p, from: f })),
+  };
+  log(
+    `d) ${mediaTokens} %%MEDIA%% addresses (${badMedia.size} not in the media manifest, ${mediaOutside.size} outside /media/), ${absoluteStore.size} records or fragments still naming the picture store, ${themeTokens} %%THEME%% addresses (${badTheme.size} missing files)`,
+  );
+  if (badMedia.size || badTheme.size || mediaOutside.size || absoluteStore.size) failed = true;
 }
 
 // ---------- e) sizes and timings ----------

@@ -45,7 +45,7 @@ dist/                     built zips, ignored
 
 | File | Content |
 | --- | --- |
-| `manifest.json` | `{ format: 1, site: {repo, commit, stage}, built, mediaBase, langs: ["el","en"], htmlClass, css: [{id, file}], fonts: [file…], counts: {el, en}, files: {name: {bytes, sha256}} }` |
+| `manifest.json` | `{ format: 1, site: {commit, stage}, built, mediaBase, langs: ["el","en"], htmlClass, css: [{id, file}], fonts: [file…], counts: {el, en}, files: {name: {bytes, sha256}} }` |
 | `pages-el.pack`, `pages-en.pack` | Page records, concatenated |
 | `pages-el.idx.php`, `pages-en.idx.php` | `<?php return [ '<key>' => [offset, length], … ];` |
 | `frags.pack`, `frags.idx.php` | Shared HTML fragments by id (`sha1` of the fragment, first 16 hex) |
@@ -82,16 +82,16 @@ A **page record**:
 ### 3.1 What the exporter guarantees about HTML in `pre`, `main`, `post`
 
 1. No `<script>`, no comments, no Next.js or React leftovers that only its runtime reads (the leading hidden boundary `<div hidden>`, `$ACTION…` inputs, `nonce`), and nothing written for one request: the enquiry form's `token` input (the Node server's signature of the time it wrote the form) stays, with an empty value, and that value is emptied in the form's island props too. The enquiry form (the site's Server Action form, `action="#enquiry"`) carries `data-afd-form="enquiry"`.
-2. Every internal link and form action is a token: `%%URL:<site path>%%` followed by the original `?query` and `#hash`, e.g. `href="%%URL:/en/contact%%?type=samples#enquiry"`. Links to other sites, `mailto:`, `tel:` and bare `#hash` are untouched.
+2. Every internal link and form action is a token: `%%URL:<site path>%%` followed by the original `?query` and `#hash`, e.g. `href="%%URL:/en/contact%%?type=samples#enquiry"`. A language switch in `pre`/`post` (an `<a hreflang="<lang>">`: the footer's language links, marked `FooterLanguages`) to this page in that language is `%%ALT:<lang>%%` instead, also on `/__frame` and `/__not-found`. Links to other sites, `mailto:`, `tel:` and bare `#hash` are untouched.
 3. Every picture address is direct, with no optimizer in between:
    - a record's picture: `%%MEDIA%%/media/…` (the picture store);
    - a file of the site's `public/` folder: `%%THEME%%/assets/img/…` (same sub-path);
    - a file the build emitted under `/_next/static/media/`: `%%THEME%%/assets/media/…`.
-   `srcset` and `sizes` are removed in pack format 1 (one file per picture). Everything else on the `<img>` stays (`alt`, `width`, `height`, `class`, `style`, `loading`, `decoding`, `data-*`).
+   An address on the picture store is `%%MEDIA%%…` wherever it stands in an attribute (a link to a colour chart, a `data-*` value), not only on `<img>`; island props keep the site's own forms. `srcset` and `sizes` are removed in pack format 1 (one file per picture). Everything else on the `<img>` stays (`alt`, `width`, `height`, `class`, `style`, `loading`, `decoding`, `data-*`).
 4. Islands (section 4) are marked with `data-afd` and `data-afd-i`.
 5. Otherwise the markup is byte for byte what the oracle sends: same elements, order, classes, attributes, text. Ids React generates stay.
 
-Tokens are the only non-HTML in a fragment. The theme replaces them when it prints: `%%URL:…%%` by `afoideli_url()`, `%%THEME%%` by the theme's address, `%%MEDIA%%` by the picture store's address.
+Tokens are the only non-HTML in a fragment. The theme replaces them when it prints: `%%URL:…%%` by `afoideli_url()`, `%%ALT:<lang>%%` by `afoideli_url()` of the record's `head.alternates[<lang>]` on a pack page and by that language's home on WordPress's own pages and on Not found, `%%THEME%%` by the theme's address, `%%MEDIA%%` by the picture store's address.
 
 ## 4. Islands: the data interactive components need
 
@@ -156,7 +156,7 @@ Data for the scripts, printed before `wp_footer()`:
 
 ## 9. Checks
 
-- **Markup**: `tools/parity/dom.mjs <site path…>` loads each path from the oracle and from WordPress and compares the body as trees. Ignored: scripts, comments, the hidden boundary, `$ACTION…` inputs, the enquiry form's `token` value and `data-afd-form`, `src`/`srcset`/`sizes` of `<img>`, island marks and slots, a trailing slash and the origin in `href`/`action`. A 404's server HTML has an empty body (Next.js draws Not found in the browser from its payload): the oracle's side of a 404 is the page as the browser draws it.
+- **Markup**: `tools/parity/dom.mjs <site path…>` loads each path from the oracle and from WordPress and compares the body as trees. Ignored: scripts, comments, the hidden boundary, `$ACTION…` inputs, the enquiry form's `token` value and `data-afd-form`, `src`/`srcset`/`sizes` of `<img>`, island marks and slots, a trailing slash and the origin in `href`/`action`. A 404's server HTML has an empty body (Next.js draws Not found in the browser from its payload): the oracle's side of a 404 is the page as the browser draws it. `%%ALT:<lang>%%` compares as the record's `head.alternates[<lang>]`; on a 404 the oracle's language links name the missing address and the theme's the language's home, a difference accepted by rule.
 - **Picture**: `tools/parity/shots.mjs` screenshots both at 390, 768, 1280 and 1440 px and counts differing pixels.
 - **Behaviour**: Playwright specs per script, each run against the oracle first (to prove the spec) and then against WordPress.
 

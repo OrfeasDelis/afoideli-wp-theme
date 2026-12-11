@@ -175,14 +175,18 @@ function afoideli_enquiry_text( $request, $page, $site, $origin, $now ) {
  * @return string[]|null
  */
 function afoideli_enquiry_parse_recipients( $value ) {
-	if ( ! is_string( $value ) || ! afoideli_enquiry_is_utf8( $value ) || '' === afoideli_enquiry_js_trim( $value ) ) {
-		return null;
-	}
-	$list = array_map( 'afoideli_enquiry_js_trim', explode( ',', $value ) );
-	foreach ( $list as $address ) {
-		if ( ! afoideli_enquiry_is_email( $address ) ) {
+	try {
+		if ( ! is_string( $value ) || ! afoideli_enquiry_is_utf8( $value ) || '' === afoideli_enquiry_js_trim( $value ) ) {
 			return null;
 		}
+		$list = array_map( 'afoideli_enquiry_js_trim', explode( ',', $value ) );
+		foreach ( $list as $address ) {
+			if ( ! afoideli_enquiry_is_email( $address ) ) {
+				return null;
+			}
+		}
+	} catch ( Afoideli_Enquiry_Unreadable $error ) {
+		return null;
 	}
 	if ( count( $list ) > AFOIDELI_ENQUIRY_MAX_RECIPIENTS || count( array_unique( array_map( 'strtolower', $list ) ) ) !== count( $list ) ) {
 		return null;
@@ -235,7 +239,7 @@ function afoideli_enquiry_recipients() {
 	$admin = get_option( 'admin_email', '' );
 	return array(
 		'source' => 'admin',
-		'to'     => is_string( $admin ) && afoideli_enquiry_is_email( $admin ) ? afoideli_enquiry_mailable( array( $admin ) ) : null,
+		'to'     => is_string( $admin ) ? afoideli_enquiry_mailable( afoideli_enquiry_parse_recipients( $admin ) ) : null,
 	);
 }
 
@@ -243,7 +247,8 @@ function afoideli_enquiry_recipients() {
  * Sends the email with wp_mail(): to the owner's addresses, Reply-To the visitor's address, from WordPress's own
  * address with the site's sender name, as plain UTF-8 text in base64. True only when wp_mail() returned true. Before
  * the message leaves, its recipients are checked as PHPMailer holds them: exactly the owner's addresses in To, the
- * visitor's address alone in Reply-To, and the visitor's address in no recipient field; otherwise nothing is sent.
+ * visitor's address alone in Reply-To, the visitor's address in no recipient field, no attachment and no header of
+ * PHPMailer's own added by hand; otherwise nothing is sent. The message is pinned as written: plain UTF-8 text.
  *
  * @param string[] $to       The owner's addresses.
  * @param string   $subject  The subject.
@@ -259,7 +264,12 @@ function afoideli_enquiry_send( $to, $subject, $text, $reply_to, $site ) {
 	 * @param string $name The name.
 	 */
 	$name = apply_filters( 'afoideli_enquiry_from_name', (string) $site['sender'] );
-	$name = is_string( $name ) && afoideli_enquiry_is_utf8( $name ) && '' !== $name && ! afoideli_enquiry_has_unsendable( $name, false ) ? $name : (string) $site['sender'];
+	try {
+		$usable = is_string( $name ) && afoideli_enquiry_is_utf8( $name ) && '' !== $name && ! afoideli_enquiry_has_unsendable( $name, false );
+	} catch ( Afoideli_Enquiry_Unreadable $error ) {
+		$usable = false;
+	}
+	$name = $usable ? $name : (string) $site['sender'];
 	/**
 	 * Filters the address the enquiry's email comes from. Empty (the default) leaves WordPress's own (wp_mail_from), the
 	 * address an SMTP plugin or the host sends from. An address the mail account may not send from is often refused.
@@ -267,7 +277,11 @@ function afoideli_enquiry_send( $to, $subject, $text, $reply_to, $site ) {
 	 * @param string $address The address, or "".
 	 */
 	$from = apply_filters( 'afoideli_enquiry_from', '' );
-	$from = is_string( $from ) && afoideli_enquiry_is_email( $from ) ? $from : '';
+	try {
+		$from = is_string( $from ) && afoideli_enquiry_is_email( $from ) ? $from : '';
+	} catch ( Afoideli_Enquiry_Unreadable $error ) {
+		$from = '';
+	}
 
 	$set_name = static function () use ( $name ) {
 		return $name;
@@ -277,8 +291,18 @@ function afoideli_enquiry_send( $to, $subject, $text, $reply_to, $site ) {
 	};
 	$owners   = array_map( 'strtolower', $to );
 	$visitor  = strtolower( $reply_to );
-	$prepare  = static function ( $mailer ) use ( $owners, $visitor ) {
-		$mailer->Encoding = 'base64'; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- PHPMailer's own property.
+	$prepare  = static function ( $mailer ) use ( $owners, $visitor, $text ) {
+		// phpcs:disable WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- PHPMailer's own properties.
+		// The message as written, whatever wp_mail_content_type, wp_mail_charset or a template plugin made of it: plain
+		// UTF-8 text in base64, one part, no HTML, no alternative, no calendar.
+		$mailer->isHTML( false );
+		$mailer->ContentType = 'text/plain';
+		$mailer->CharSet     = 'UTF-8';
+		$mailer->Body        = $text;
+		$mailer->AltBody     = '';
+		$mailer->Ical        = '';
+		$mailer->Encoding    = 'base64';
+		// phpcs:enable WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
 		$addresses        = static function ( $list ) {
 			return array_map(
 				static function ( $entry ) {
@@ -295,7 +319,16 @@ function afoideli_enquiry_send( $to, $subject, $text, $reply_to, $site ) {
 		sort( $expected );
 		// To holds the owner's addresses alone, whoever the visitor is (an owner trying the form with his own address
 		// stands in To as an owner); a copy to the visitor's address would make the site a relay.
-		if ( $recipients !== $expected || array( $visitor ) !== $replies || ( in_array( $visitor, $copies, true ) && ! in_array( $visitor, $owners, true ) ) ) {
+		// No attachment (an embedded picture is one), and none of the headers PHPMailer writes added again by hand.
+		$managed = array( 'content-type', 'content-transfer-encoding', 'mime-version', 'to', 'cc', 'bcc', 'from', 'reply-to', 'subject', 'sender' );
+		$added   = array_map(
+			static function ( $header ) {
+				return strtolower( trim( (string) $header[0] ) );
+			},
+			$mailer->getCustomHeaders()
+		);
+		if ( $recipients !== $expected || array( $visitor ) !== $replies || ( in_array( $visitor, $copies, true ) && ! in_array( $visitor, $owners, true ) )
+			|| array() !== $mailer->getAttachments() || array() !== array_intersect( $added, $managed ) ) {
 			// A message this send did not write: without recipients PHPMailer refuses it, and wp_mail() answers false.
 			$mailer->clearAllRecipients();
 		}

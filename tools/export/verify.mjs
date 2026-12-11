@@ -571,7 +571,7 @@ async function checkF() {
   const php = JSON.parse(
     execFileSync(
       "php",
-      ["-r", `$d = $argv[1]; echo json_encode(array('pages' => include $d . '/enquiry-pages.php', 'selections' => include $d . '/enquiry-selections.php', 'site' => json_decode(file_get_contents($d . '/enquiry.json'), true)), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);`, DATA],
+      ["-r", `define('ABSPATH', $argv[1] . '/'); $d = $argv[1]; echo json_encode(array('pages' => include $d . '/enquiry-pages.php', 'selections' => include $d . '/enquiry-selections.php', 'site' => json_decode(file_get_contents($d . '/enquiry.json'), true)), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);`, DATA],
       { encoding: "utf8", maxBuffer: 1 << 28 },
     ),
   );

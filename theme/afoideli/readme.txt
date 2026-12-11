@@ -21,6 +21,8 @@ Every page of the Afoi Deli website (its Node build) is exported, in Greek and i
 
 The theme writes nothing to the database on its own: no options, no rewrite rules. The enquiry form keeps short-lived counters in transients (each gone within a day), and the "Enquiries go to" field is stored only when you save it. Switching to another theme returns the site as it was.
 
+On disk the enquiry form keeps one empty file, which lets it take one enquiry at a time: wp-content/uploads/afoideli-enquiry-<letters and digits>/lock (in the folder WP_TEMP_DIR names instead, when wp-config.php sets it). It holds nothing, only WordPress's own user can open it, and the folder can be deleted when the theme is no longer in use.
+
 = Enquiries =
 
 The site's enquiry forms send each enquiry as one email, in Greek, through WordPress's own mail (wp_mail()); nothing is kept on the site. Where enquiries go:
@@ -30,6 +32,9 @@ The site's enquiry forms send each enquiry as one email, in Greek, through WordP
 3. With neither, the Administration Email Address under Settings, General.
 
 The email comes from WordPress's own sending address with the name «Ιστότοπος Αφοί Δελή Ε.Ε.»; replying answers the visitor. Many hosts deliver WordPress's mail only through an SMTP plugin, which also sets the sending address: send yourself an enquiry from the site's Contact page once it is set up. If the address in use is not valid, the forms tell visitors that nothing was sent and give them the showrooms' phones, and wp-admin says so on the dashboard. Behind a proxy or a CDN, every visitor reaches WordPress from the proxy's address and the forms' limits would count them as one: a developer gives the visitor's address with the filter afoideli_enquiry_client_address.
+
+* The forms' short-lived counters are cleared by WordPress's scheduled tasks (WP-Cron). Keep them running: if DISABLE_WP_CRON is set in wp-config.php, the host must run wp-cron.php on a schedule instead.
+* Many SMTP plugins keep an email log, a copy of every message sent. Turn it off for the site to keep nothing of an enquiry.
 
 = Menus =
 

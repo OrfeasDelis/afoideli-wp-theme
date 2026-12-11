@@ -46,7 +46,11 @@ function afoideli_enquiry_normalize_address( $text ) {
 	if ( ! is_string( $text ) || ! afoideli_enquiry_is_utf8( $text ) ) {
 		return null;
 	}
-	$lower = strtolower( afoideli_enquiry_js_trim( $text ) );
+	try {
+		$lower = strtolower( afoideli_enquiry_js_trim( $text ) );
+	} catch ( Afoideli_Enquiry_Unreadable $error ) {
+		return null;
+	}
 	if ( strlen( $lower ) > 45 || str_contains( $lower, '%' ) ) {
 		return null;
 	}
@@ -191,6 +195,7 @@ function afoideli_enquiry_room( $set, $key, $now ) {
  * @param string $address The client address.
  * @param int    $now     The milliseconds.
  * @return bool
+ * @throws Afoideli_Enquiry_Busy When the lock cannot be had or made.
  */
 function afoideli_enquiry_from_address( $address, $now ) {
 	return afoideli_enquiry_locked(

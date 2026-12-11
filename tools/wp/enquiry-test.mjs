@@ -19,11 +19,12 @@
 // Answers are compared field by field: the outcome, the problems in order, a new token where the site gives one (and
 // one the site's own check takes), `entered: true` where the site's answer carries the visitor's values, what was sent.
 // Exits 1 on any failure.
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import fs from "node:fs";
+import http from "node:http";
 import path from "node:path";
-import { MAIL_DIR, ROOT, harness } from "./lib.mjs";
+import { MAIL_DIR, PASSWORD_FILE, ROOT, harness, startServer } from "./lib.mjs";
 import { siteMail, siteTwin } from "./enquiry-node.mjs";
 
 const wp = harness();
@@ -32,6 +33,7 @@ const STORE = path.join(ROOT, "tools/wp/enquiry-store.php");
 const store = (...args) => execFileSync("php", [STORE, wp.wpDir, ...args], { encoding: "utf8" }).trim();
 const snapshot = () => JSON.parse(execFileSync("php", [path.join(ROOT, "tools/wp/db-snapshot.php"), wp.wpDir, "snapshot"], { encoding: "utf8", maxBuffer: 1 << 26 }));
 const MU = path.join(wp.wpDir, "wp-content/mu-plugins");
+const WORK_DIR = path.join(ROOT, ".work");
 const FAIL = path.join(MAIL_DIR, "fail");
 
 const KEY = Buffer.from(store("key", "form-token"), "hex");
@@ -118,6 +120,31 @@ async function send(list, { address = nextAddress(), origin = ORIGIN, headers = 
     .filter((file) => !before.has(file))
     .map((file) => fs.readFileSync(path.join(MAIL_DIR, file), "utf8"));
   return { status: response.status, json, headers: response.headers, mails, text };
+}
+
+/** A request as written, through node:http: any Host, any method with a body, any header. */
+function raw(url, { method = "GET", headers = {}, body = null } = {}) {
+  const before = new Set(mailFiles());
+  return new Promise((resolve, reject) => {
+    const target = new URL(url);
+    const request = http.request({ host: target.hostname, port: target.port, path: `${target.pathname}${target.search}`, method, headers: { ...headers, ...(body === null ? {} : { "Content-Length": Buffer.byteLength(body) }) } }, (response) => {
+      const chunks = [];
+      response.on("data", (chunk) => chunks.push(chunk));
+      response.on("end", () => {
+        const text = Buffer.concat(chunks).toString("utf8");
+        let json = null;
+        try {
+          json = JSON.parse(text);
+        } catch {
+          // Not JSON.
+        }
+        resolve({ status: response.statusCode, headers: response.headers, text, json, mails: mailFiles().filter((file) => !before.has(file)) });
+      });
+    });
+    request.on("error", reject);
+    if (body !== null) request.write(body);
+    request.end();
+  });
 }
 
 /** The answer the site's handler gives the same pairs; with `fresh`, limits and spent tokens of its own. */
@@ -610,30 +637,290 @@ check("REMOTE_ADDR, never X-Forwarded-For", store("address", "203.0.113.9", "198
 check("an IPv4 address in IPv6 form: the IPv4 address", store("address", "::ffff:203.0.113.9", "") === "203.0.113.9");
 check("not an address: unknown", store("address", "not-an-address", "") === "unknown");
 
+// ---------- the review's findings ----------
+section("Review 1: white space read in linear time, without PCRE's JIT too; a rule that cannot answer refuses");
+{
+  const ATTACK = path.join(ROOT, "tools/wp/enquiry-attack.php");
+  const attack = (args, ini = []) => JSON.parse(execFileSync("php", [...ini.flatMap((setting) => ["-d", setting]), ATTACK, ...args], { encoding: "utf8", maxBuffer: 1 << 24 }));
+  for (const [name, hex, bytes] of [
+    ["spaces", "20", 1],
+    ["no-break spaces (U+00A0)", "a0", 2],
+    ["ideographic spaces (U+3000)", "3000", 3],
+  ]) {
+    const inner = attack(["trim", hex, "250000", "inner"], ["pcre.jit=0"]);
+    check(`without JIT, "x", 250,000 inner ${name}, "x": trimmed in well under a second, nothing taken`, inner.jit === "0" && inner.ms < 250 && inner.answer === 2 + 250000 * bytes, `${inner.ms.toFixed(1)} ms, ${inner.answer}`);
+    const edges = attack(["trim", hex, "250000", "edges"], ["pcre.jit=0"]);
+    check(`without JIT, 250,000 ${name}, "x", 250,000 ${name}: "x" in well under a second`, edges.ms < 250 && edges.answer === 1, `${edges.ms.toFixed(1)} ms, ${edges.answer}`);
+  }
+  const read = attack(["read", "50000"], ["pcre.jit=0"]);
+  check(
+    "without JIT, the review's request (name, email, phone, area and message each x, 50,000 spaces, x) is read in well under a second: five fields too long",
+    read.ms < 250 && JSON.stringify(read.answer) === JSON.stringify({ name: "long", email: "long", phone: "long", area: "long", message: "long" }),
+    `${read.ms.toFixed(1)} ms, ${JSON.stringify(read.answer)}`,
+  );
+  const open = attack(["problem", "phone", JSON.stringify(`x\n${" ".repeat(20000)}x`)], ["pcre.jit=0", "pcre.backtrack_limit=20000"]);
+  check("with backtrack_limit 20,000, the review's phone (a line break, 20,002 characters), which passed, is too long", open.answer === "long", JSON.stringify(open.answer));
+  const closed = attack(["problem", "phone", JSON.stringify(`x${" ".repeat(5000)}`)], ["pcre.jit=0", "pcre.backtrack_limit=1000"]);
+  check("with backtrack_limit 1,000, a rule that cannot give its answer refuses the request, never passes the field", closed.answer === "refused", JSON.stringify(closed.answer));
+
+  // Through the route, on the server restarted without JIT: the review's 250 KB request held a worker 80.6 s.
+  const filler = `x${" ".repeat(50000)}x`;
+  try {
+    process.env.AFD_WP_PHP_INI = "pcre.jit=0";
+    await startServer();
+    const started = Date.now();
+    const review = await send(form({ fields: { name: filler, email: filler, phone: filler, area: filler, message: filler } }));
+    const ms = Date.now() - started;
+    check(
+      "through the route without JIT: the review's 250 KB request answered at once, five fields too long, nothing sent",
+      ms < 3000 && review.json?.outcome === "invalid" && review.json.problems?.length === 5 && review.json.problems.every((entry) => entry.problem === "long") && review.mails.length === 0,
+      `${ms} ms, ${JSON.stringify(review.json)}`,
+    );
+    process.env.AFD_WP_PHP_INI = "pcre.jit=0,pcre.backtrack_limit=20000";
+    await startServer();
+    const phone = await send(form({ fields: { phone: `x\n${" ".repeat(20000)}x` } }));
+    check(
+      "through the route with backtrack_limit 20,000: the review's phone with a line break is refused as too long, nothing sent",
+      phone.json?.outcome === "invalid" && JSON.stringify(phone.json.problems) === JSON.stringify([{ field: "phone", problem: "long" }]) && phone.mails.length === 0,
+      JSON.stringify(phone.json),
+    );
+    process.env.AFD_WP_PHP_INI = "pcre.jit=0,pcre.backtrack_limit=1000";
+    await startServer();
+    const unreadable = await send(form({ fields: { phone: `x${" ".repeat(5000)}` } }));
+    check("through the route with backtrack_limit 1,000: a request a rule cannot read is refused whole, nothing sent", unreadable.json?.outcome === "refused" && unreadable.json.entered === undefined && unreadable.mails.length === 0, JSON.stringify(unreadable.json));
+  } finally {
+    delete process.env.AFD_WP_PHP_INI;
+    await startServer();
+  }
+}
+
+section("Review 2: the lock is the site's own, never waited for long, never skipped");
+{
+  const lockState = () => JSON.parse(store("lock"));
+  const modeOf = (file) => fs.lstatSync(file).mode & 0o7777;
+  const { place, old } = lockState();
+  const folder = place.folder;
+  const file = `${folder}/lock`;
+  fs.rmSync(old, { force: true });
+  store("clear");
+  const first = await send(form({ page: products[13], items: [{ kind: "page" }] }));
+  check("a send makes the lock in a folder of the site's own under the uploads folder, and sends", first.json?.outcome === "sent" && folder.startsWith(`${wp.wpDir}/wp-content/uploads/afoideli-enquiry-`) && /afoideli-enquiry-[0-9a-f]{16}$/.test(folder), `${first.json?.outcome}, ${folder}`);
+  check("the folder is 0700 and the file 0600, both the site's user's, neither a link", modeOf(folder) === 0o700 && modeOf(file) === 0o600 && fs.lstatSync(folder).isDirectory() && fs.lstatSync(file).isFile() && fs.lstatSync(folder).uid === process.getuid(), `${modeOf(folder).toString(8)} ${modeOf(file).toString(8)}`);
+  check("nothing in the shared temporary folder, where the first version kept a world-readable lock", !fs.existsSync(old), old);
+  const other = execFileSync("setpriv", ["--reuid=65534", "--regid=65534", "--clear-groups", "php", "-r", 'echo json_encode([@fopen($argv[1], "r") !== false, @scandir($argv[2]) !== false]);', file, folder], { encoding: "utf8" });
+  check("another account of the server (nobody) can neither open the lock nor list its folder", other === "[false,false]", other);
+
+  // Another process holds the lock: each send waits 2.5 s at most and is answered busy; no worker is held hostage.
+  const holder = spawn("php", ["-r", '$h = fopen($argv[1], "r"); flock($h, LOCK_EX); echo "held\n"; sleep(30);', file], { stdio: ["ignore", "pipe", "inherit"] });
+  await new Promise((resolve) => holder.stdout.once("data", resolve));
+  try {
+    const alone = Date.now();
+    const one = await send(form());
+    const oneMs = Date.now() - alone;
+    check("with the lock held elsewhere (30 s), a send is answered busy once its 2.5 s of tries are over, with a new token, nothing sent", one.json?.outcome === "busy" && one.json.entered === true && typeof one.json.token === "string" && one.mails.length === 0 && oneMs >= 2400 && oneMs < 4500, `${one.json?.outcome} ${oneMs} ms`);
+    const started = Date.now();
+    const timed = async (promise) => {
+      const answer = await promise;
+      return { ...answer, ms: Date.now() - started };
+    };
+    // Six at once, more than the test server's four workers: each worker is given back after its 2.5 s, so all are
+    // answered long before the holder lets go (the review's six sends waited for it, and the site with them).
+    const sends = Array.from({ length: 6 }, () => timed(send(form())));
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    const page = timed(fetch(`${wp.url}/contact/`).then(async (response) => ({ status: response.status, text: await response.text() })));
+    const answers = await Promise.all(sends);
+    const pageAnswer = await page;
+    check(
+      "six sends at once, the lock still held: each answered busy, none waiting for the holder, nothing sent",
+      answers.every((answer) => answer.json?.outcome === "busy" && answer.mails.length === 0) && Math.max(...answers.map((answer) => answer.ms)) < 16000,
+      answers.map((answer) => `${answer.json?.outcome} ${answer.ms} ms`).join(", "),
+    );
+    check("meanwhile a page answers: the workers are given back", pageAnswer.status === 200 && pageAnswer.ms < 12000, `${pageAnswer.status} ${pageAnswer.ms} ms`);
+  } finally {
+    holder.kill("SIGTERM");
+  }
+  await new Promise((resolve) => holder.once("exit", resolve));
+  const after = await send(form({ page: products[14], items: [{ kind: "page" }] }));
+  check("the lock let go, the next send goes", after.json?.outcome === "sent" && after.mails.length === 1, JSON.stringify(after.json));
+
+  // Eight sends of one token at once, each from an address of its own: one email.
+  for (let round = 1; round <= 3; round += 1) {
+    store("clear");
+    const list = form({ page: products[15], items: [{ kind: "page" }] });
+    const beforeRound = mailFiles().length;
+    const answers = await Promise.all(Array.from({ length: 8 }, () => send(list)));
+    const outcomes = answers.map((answer) => answer.json?.outcome);
+    const mails = mailFiles().length - beforeRound;
+    check(`round ${round}: eight sends of one token at once send exactly one email`, outcomes.filter((outcome) => outcome === "sent").length === 1 && outcomes.filter((outcome) => outcome === "expired").length === 7 && mails === 1, `${outcomes.join(",")}; ${mails} emails`);
+  }
+
+  // A lock that cannot be made or is not the site's own: busy, never two emails for one token.
+  const aside = `${folder}.aside`;
+  const target = path.join(WORK_DIR, "review-lock-target");
+  const unusable = [
+    ["WP_TEMP_DIR names a folder that does not exist", () => fs.writeFileSync(path.join(MU, "afd-enquiry-temp-1.php"), `<?php\ndefine( 'WP_TEMP_DIR', ${JSON.stringify(path.join(WORK_DIR, "no-such-folder"))} );\n`), () => fs.rmSync(path.join(MU, "afd-enquiry-temp-1.php"))],
+    ["a link planted where the folder goes", () => { fs.mkdirSync(target, { recursive: true }); fs.renameSync(folder, aside); fs.symlinkSync(target, folder); }, () => { fs.rmSync(folder); fs.renameSync(aside, folder); }],
+    ["the folder open to other users (0755)", () => fs.chmodSync(folder, 0o755), () => fs.chmodSync(folder, 0o700)],
+    ["the lock file another user's", () => fs.chownSync(file, 65534, 65534), () => fs.chownSync(file, process.getuid(), process.getgid())],
+    ["the lock file open to other users (0644)", () => fs.chmodSync(file, 0o644), () => fs.chmodSync(file, 0o600)],
+    ["the lock file a link", () => { fs.renameSync(file, `${file}.aside`); fs.symlinkSync(path.join(target, "planted"), file); }, () => { fs.rmSync(file); fs.renameSync(`${file}.aside`, file); }],
+    ["a plain file where the folder goes", () => { fs.renameSync(folder, aside); fs.writeFileSync(folder, ""); }, () => { fs.rmSync(folder); fs.renameSync(aside, folder); }],
+  ];
+  for (const [name, spoil, mend] of unusable) {
+    store("clear");
+    spoil();
+    try {
+      const problem = lockState().problem;
+      const list = form({ page: products[16], items: [{ kind: "page" }] });
+      const beforeRound = mailFiles().length;
+      const answers = await Promise.all(Array.from({ length: 8 }, () => send(list)));
+      const outcomes = answers.map((answer) => answer.json?.outcome);
+      const mails = mailFiles().length - beforeRound;
+      check(`${name}: eight sends of one token are all busy, no email; administrators are told`, outcomes.every((outcome) => outcome === "busy") && mails === 0 && problem !== null, `${outcomes.join(",")}; ${mails} emails; notice: ${problem}`);
+    } finally {
+      mend();
+    }
+  }
+  check("the link's target got nothing", !fs.existsSync(target) || fs.readdirSync(target).length === 0, fs.existsSync(target) ? fs.readdirSync(target).join(",") : "");
+  fs.rmSync(target, { recursive: true, force: true });
+  check("put back, the lock is usable again", lockState().problem === null);
+  const again = await send(form({ page: products[17], items: [{ kind: "page" }] }));
+  check("put back, a send goes again", again.json?.outcome === "sent" && again.mails.length === 1, JSON.stringify(again.json));
+}
+
+section("Review 3: the email is plain text as written, whatever a plugin says; no attachment");
+{
+  store("clear");
+  const plugin = (name, code) => fs.writeFileSync(path.join(MU, `afd-enquiry-mail-${name}.php`), `<?php\n${code}\n`);
+  const unplug = (name) => fs.rmSync(path.join(MU, `afd-enquiry-mail-${name}.php`), { force: true });
+  const hostile = 'Please confirm the order <a href="https://evil.example/login">here</a><img src="https://evil.example/pixel.gif"><form action="https://evil.example"><input name=password></form>';
+  const cases = [
+    ["html", "add_filter( 'wp_mail_content_type', static function () { return 'text/html'; } );"],
+    ["charset", "add_filter( 'wp_mail_charset', static function () { return 'ISO-8859-1'; } );"],
+    ["template", "add_action( 'phpmailer_init', static function ( $m ) { $m->isHTML( true ); $m->Body = '<html><body>' . $m->Body . '</body></html>'; $m->AltBody = 'plain'; $m->Ical = 'BEGIN:VCALENDAR'; }, 10 );"],
+  ];
+  for (const [name, code] of cases) {
+    plugin(name, code);
+    try {
+      await valid(`a plugin (${name}): the email is still the site's, plain text`, { page: products[18], items: [{ kind: "page" }], fields: { message: hostile } });
+      const last = mailFiles().at(-1);
+      const raw = fs.readFileSync(path.join(MAIL_DIR, last), "utf8");
+      check(`a plugin (${name}): one part, text/plain UTF-8, the markup only words in it`, /^Content-Type: text\/plain; charset=UTF-8$/im.test(raw) && !/multipart|text\/html|text\/calendar/i.test(raw) && parseMail(raw).text.includes(hostile), raw.match(/^Content-Type:.*$/im)?.[0]);
+    } finally {
+      unplug(name);
+    }
+  }
+  const refusals = [
+    ["an attachment through wp_mail", "add_filter( 'wp_mail', static function ( $args ) { $args['attachments'] = array( __FILE__ ); return $args; } );"],
+    ["an attachment at phpmailer_init", "add_action( 'phpmailer_init', static function ( $m ) { $m->addStringAttachment( 'x', 'x.txt' ); }, 10 );"],
+    ["an embedded picture", "add_action( 'phpmailer_init', static function ( $m ) { $m->addStringEmbeddedImage( 'x', 'cid1', 'x.png' ); }, 10 );"],
+    ["a Content-Type header added by hand", "add_action( 'phpmailer_init', static function ( $m ) { $m->addCustomHeader( 'Content-Type', 'text/html' ); }, 10 );"],
+  ];
+  for (const [index, [name, code]] of refusals.entries()) {
+    plugin(`refuse-${index}`, code);
+    try {
+      const answer = await send(form({ page: products[19], items: [{ kind: "page" }] }));
+      check(`${name}: nothing sent, the visitor told it failed`, answer.json?.outcome === "failed" && answer.mails.length === 0, JSON.stringify(answer.json));
+    } finally {
+      unplug(`refuse-${index}`);
+    }
+  }
+}
+
+section("Review 4: an origin from the request's own Host counts only when that host is the site's");
+{
+  store("clear");
+  const port = new URL(wp.url).port;
+  const pathOf = (url) => new URL(url).pathname;
+  const body = new URLSearchParams(form({ page: products[20], items: [{ kind: "page" }] })).toString();
+  const formType = { "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8" };
+  const rebound = { Host: "rebound.example", Origin: "http://rebound.example" };
+  const tokenAnswer = await raw(`${wp.url}${pathOf(TOKEN)}`, { headers: { ...rebound, "X-Forwarded-For": nextAddress() } });
+  check("the review's pair (Host: rebound.example, Origin: http://rebound.example) gets no token: 403", tokenAnswer.status === 403 && tokenAnswer.json?.outcome === "refused", `${tokenAnswer.status} ${tokenAnswer.text}`);
+  const sendAnswer = await raw(`${wp.url}${pathOf(SEND)}`, { method: "POST", headers: { ...rebound, ...formType, "X-Forwarded-For": nextAddress() }, body });
+  check("the review's pair cannot send: refused, nothing sent", sendAnswer.json?.outcome === "refused" && sendAnswer.mails.length === 0, `${sendAnswer.status} ${sendAnswer.text}`);
+  const withPort = await raw(`${wp.url}${pathOf(SEND)}`, { method: "POST", headers: { Host: `rebound.example:${port}`, Origin: `http://rebound.example:${port}`, ...formType, "X-Forwarded-For": nextAddress() }, body });
+  check("the same with the server's port: refused, nothing sent", withPort.json?.outcome === "refused" && withPort.mails.length === 0, withPort.text);
+  const https = await raw(`${wp.url}${pathOf(SEND)}`, { method: "POST", headers: { Host: `LOCALHOST:${port}`, Origin: `https://localhost:${port}`, ...formType, "X-Forwarded-For": nextAddress() }, body: new URLSearchParams(form({ fields: { name: "" } })).toString() });
+  check("the site's own host, in capitals, and its https origin: read (here invalid)", https.json?.outcome === "invalid", https.text);
+}
+
+section("Review 5: the early refusal of a large body sees the route and the method as WordPress does");
+{
+  const big = `message=${"a".repeat(300000)}`;
+  const base = { Origin: ORIGIN, "Content-Type": "application/x-www-form-urlencoded" };
+  // The early answer is written by the theme alone: none of the REST server's headers (Allow, Link).
+  const early = (answer) => answer.status === 413 && answer.json?.outcome === "refused" && answer.headers.allow === undefined && answer.headers.link === undefined && answer.headers["x-robots-tag"] === "noindex";
+  const sendPath = new URL(SEND).pathname;
+  for (const [name, route, method, headers] of [
+    ["the route as written", sendPath, "POST", {}],
+    ["the route in other letter case (/AFOIDELI/v1/Enquiry)", sendPath.replace("afoideli/v1/enquiry", "AFOIDELI/v1/Enquiry"), "POST", {}],
+    ["the route with a trailing slash", `${sendPath}/`, "POST", {}],
+    ["a GET with X-HTTP-Method-Override: POST", sendPath, "GET", { "X-HTTP-Method-Override": "POST" }],
+    ["a GET with ?_method=POST", `${sendPath}?_method=POST`, "GET", {}],
+  ]) {
+    const answer = await raw(`${wp.url}${route}`, { method, headers: { ...base, ...headers, "X-Forwarded-For": nextAddress() }, body: big });
+    check(`300 KB, ${name}: refused early, 413`, early(answer), `${answer.status} allow=${answer.headers.allow} ${answer.text.slice(0, 60)}`);
+  }
+  const small = await raw(`${wp.url}${sendPath.replace("afoideli/v1/enquiry", "AFOIDELI/v1/Enquiry")}`, { method: "POST", headers: { ...base, "X-Forwarded-For": nextAddress() }, body: "a=b" });
+  check("a small body on the upper-case route still reaches the route (refused there)", small.status === 200 && small.json?.outcome === "refused", small.text);
+  const plainGet = await raw(`${wp.url}${sendPath}`, { headers: { "X-Forwarded-For": nextAddress() } });
+  check("a plain GET to the send route is still no route (404), not refused early", plainGet.status === 404, String(plainGet.status));
+}
+
+section("Review 7: administrators are told when a proxy hides the visitors, never on a local preview; nothing stored");
+{
+  const proxy = (server, { home = "https://afoideli.gr", environment = "production", hooked = false } = {}) => JSON.parse(store("proxy", JSON.stringify({ server, home, environment, hooked })));
+  const quiet = snapshot();
+  const cases = [
+    ["a public address, no forwarding header", { REMOTE_ADDR: "203.0.113.9" }, {}, null],
+    ["a private address (10.0.0.5)", { REMOTE_ADDR: "10.0.0.5" }, {}, "REMOTE_ADDR 10.0.0.5"],
+    ["the loopback address", { REMOTE_ADDR: "127.0.0.1" }, {}, "REMOTE_ADDR 127.0.0.1"],
+    ["IPv6 loopback", { REMOTE_ADDR: "::1" }, {}, "REMOTE_ADDR ::1"],
+    ["a public address with X-Forwarded-For", { REMOTE_ADDR: "203.0.113.9", HTTP_X_FORWARDED_FOR: "198.51.100.7" }, {}, "X-Forwarded-For"],
+    ["a public address with CF-Connecting-IP", { REMOTE_ADDR: "203.0.113.9", HTTP_CF_CONNECTING_IP: "198.51.100.7" }, {}, "Cf-Connecting-Ip"],
+    ["behind a proxy, the filter hooked", { REMOTE_ADDR: "10.0.0.5" }, { hooked: true }, null],
+    ["behind a proxy, WP_ENVIRONMENT_TYPE local", { REMOTE_ADDR: "127.0.0.1" }, { environment: "local" }, null],
+    ["behind a proxy, WP_ENVIRONMENT_TYPE development", { REMOTE_ADDR: "127.0.0.1" }, { environment: "development" }, null],
+    ["the Local app's preview (home afoideli.local)", { REMOTE_ADDR: "127.0.0.1" }, { home: "http://afoideli.local" }, null],
+    ["a home at localhost", { REMOTE_ADDR: "127.0.0.1" }, { home: "http://localhost:10003" }, null],
+    ["a home at a .test name", { REMOTE_ADDR: "127.0.0.1", HTTP_X_FORWARDED_FOR: "1.2.3.4" }, { home: "https://afoideli.test" }, null],
+  ];
+  for (const [name, server, options, sign] of cases) {
+    const answer = proxy(server, options);
+    check(`proxy notice, ${name}: ${sign === null ? "none" : "shown"}`, answer.sign === sign && (sign === null ? answer.notice === "" : answer.notice.includes("afoideli_enquiry_client_address") && answer.notice.includes("notice-warning")), JSON.stringify(answer.sign));
+  }
+  const loud = snapshot();
+  check("the notice stores nothing", JSON.stringify(quiet) === JSON.stringify(loud));
+}
+
 // ---------- without scripts ----------
 section("The form posted without scripts: never sent, never silently");
 {
   const words = JSON.parse(fs.readFileSync(path.join(THEME_DATA, "messages-el.json"), "utf8")).site.enquiry;
   const wordsEn = JSON.parse(fs.readFileSync(path.join(THEME_DATA, "messages-en.json"), "utf8")).site.enquiry;
-  const post = async (pagePath, lang, wordsOf) => {
+  const post = async (pagePath, lang, wordsOf, query = "") => {
     const before2 = new Set(mailFiles());
     const data = new FormData();
     for (const [key, value] of form({ page: pagePath, lang, items: pagePath.includes("/products/") ? [{ kind: "page" }] : [] })) data.append(key, value);
     data.append("$ACTION_ID_0123abcd", "");
-    const response = await fetch(`${wp.url}${pagePath}/`, { method: "POST", body: data, headers: { "X-Forwarded-For": nextAddress() } });
+    const response = await fetch(`${wp.url}${pagePath}/${query}`, { method: "POST", body: data, headers: { "X-Forwarded-For": nextAddress() } });
     const html = await response.text();
     const notice = html.indexOf('<div class="ad-notice ad-notice--error" role="status" tabindex="-1">');
     const form2 = html.indexOf('data-afd-form="enquiry"');
     const end = html.indexOf("</form>", form2);
     const sent = mailFiles().filter((file) => !before2.has(file)).length;
     check(
-      `${lang} ${pagePath}: the page, its form's notice the refusal with the contacts, nothing sent, not cached`,
+      `${lang} ${pagePath}${query}: the page, its form's notice the refusal with the contacts, nothing sent, not cached`,
       response.status === 200 && notice > form2 && notice < end && html.includes(wordsOf.notSentTitle) && html.includes("site-enquiry__contacts") && sent === 0 && /no-store|no-cache/.test(response.headers.get("cache-control") ?? "") && !html.includes(BASE_FIELDS.name),
       `${response.status} notice at ${notice}, form ${form2}–${end}, ${sent} emails, ${response.headers.get("cache-control")}`,
     );
   };
   await post("/contact", "el", words);
   await post(`/en${products[0]}`, "en", wordsEn);
+  // Pages answer at their address whatever their query, WordPress's query variables too (w, m, p).
+  await post("/contact", "el", words, "?type=samples&m=202612&p=1");
+  await post("/collections/ceramica-cielo-itaca", "el", words, "?t=cabinet&w=87");
   const plain = await fetch(`${wp.url}/brands/`, { method: "POST", body: new URLSearchParams({ lang: "el", token: "x" }) });
   const plainHtml = await plain.text();
   check("a page without a form posted to: the page as it is", plain.status === 200 && !plainHtml.includes("ad-notice--error\" role=\"status\" tabindex"), `${plain.status}`);
@@ -654,6 +941,17 @@ section("The database: only the enquiry's transients");
   check("none of them autoloaded", rows.length > 0 && rows.every((row) => ["off", "no"].includes(row.autoload)), `${rows.length} rows, ${[...new Set(rows.map((row) => row.autoload))].join(",")}`);
   console.log(`  ${rows.length} rows of the enquiry's transients at the end (each expires within a day), removed`);
   store("clear");
+}
+
+// After the database's check: a visit to wp-admin makes WordPress write its own options (update checks, a draft).
+section("Review 7, in wp-admin");
+{
+  // On this harness (WP_ENVIRONMENT_TYPE local, home at localhost) the dashboard shows no such notice.
+  const login = await fetch(`${wp.url}/wp-login.php`, { method: "POST", redirect: "manual", headers: { "Content-Type": "application/x-www-form-urlencoded", Cookie: "wordpress_test_cookie=WP%20Cookie%20check" }, body: new URLSearchParams({ log: "admin", pwd: fs.readFileSync(PASSWORD_FILE, "utf8").trim(), "wp-submit": "Log In", testcookie: "1" }) });
+  await login.arrayBuffer();
+  const cookies = login.headers.getSetCookie().map((cookie) => cookie.split(";")[0]).join("; ");
+  const dashboard = await (await fetch(`${wp.url}/wp-admin/`, { headers: { Cookie: cookies } })).text();
+  check("the local preview's dashboard: no proxy notice", dashboard.includes("wpbody-content") && !dashboard.includes("may close for every visitor"), String(dashboard.length));
 }
 
 twin.stop();

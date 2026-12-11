@@ -10,10 +10,54 @@
  * input's maxlength and JavaScript's String.length count them; "trim" is JavaScript's trim; every pattern ends at \z,
  * where a PHP "$" would also match before a final line break.
  *
+ * Every pattern that reads a visitor's text runs in linear time, whether PCRE's JIT is there or not, and fails closed:
+ * a pattern that cannot give its answer (a PCRE error: a backtracking or JIT limit reached, text that is not UTF-8)
+ * throws Afoideli_Enquiry_Unreadable, which refuses the whole request; it never lets a field pass.
+ *
  * @package afoideli
  */
 
 defined( 'ABSPATH' ) || exit;
+
+/**
+ * A request that cannot be read: a pattern could not give its answer on a visitor's text. The handler refuses the
+ * request; the settings and the client address read such a value as no value.
+ */
+class Afoideli_Enquiry_Unreadable extends RuntimeException {
+}
+
+/**
+ * Whether a pattern matches a visitor's text; a PCRE error throws instead of answering no.
+ *
+ * @param string $pattern A pattern that runs in linear time.
+ * @param string $subject The text.
+ * @return bool
+ * @throws Afoideli_Enquiry_Unreadable When PCRE cannot answer.
+ */
+function afoideli_enquiry_match( $pattern, $subject ) {
+	$found = preg_match( $pattern, (string) $subject );
+	if ( false === $found ) {
+		throw new Afoideli_Enquiry_Unreadable( 'pattern' );
+	}
+	return 1 === $found;
+}
+
+/**
+ * A visitor's text with a pattern's matches replaced; a PCRE error throws instead of answering an empty text.
+ *
+ * @param string $pattern     A pattern that runs in linear time.
+ * @param string $replacement The replacement.
+ * @param string $subject     The text.
+ * @return string
+ * @throws Afoideli_Enquiry_Unreadable When PCRE cannot answer.
+ */
+function afoideli_enquiry_replace( $pattern, $replacement, $subject ) {
+	$text = preg_replace( $pattern, $replacement, (string) $subject );
+	if ( null === $text ) {
+		throw new Afoideli_Enquiry_Unreadable( 'pattern' );
+	}
+	return $text;
+}
 
 /** The request types, in the form's order (lib/content/constants.ts, ENQUIRY_TYPES). */
 const AFOIDELI_ENQUIRY_TYPES = array( 'info', 'samples', 'project', 'showroom' );
@@ -80,13 +124,20 @@ const AFOIDELI_ENQUIRY_CF = '\x{AD}\x{600}-\x{605}\x{61C}\x{6DD}\x{70F}\x{890}-\
 const AFOIDELI_ENQUIRY_JS_SPACE = '\x{9}-\x{D}\x{20}\x{A0}\x{1680}\x{2000}-\x{200A}\x{2028}\x{2029}\x{202F}\x{205F}\x{3000}\x{FEFF}';
 
 /**
- * Text with JavaScript's trim() applied.
+ * Text with JavaScript's trim() applied, in linear time: the leading white space taken once (a possessive run), then the
+ * text up to its last character that is not white space (a greedy run that gives back one character at a time from the
+ * end). An alternation that looked for trailing white space from every position (`\s+\z`) took time in the square of
+ * a run of inner white space without PCRE's JIT.
  *
  * @param string $text Valid UTF-8.
  * @return string
+ * @throws Afoideli_Enquiry_Unreadable When PCRE cannot answer.
  */
 function afoideli_enquiry_js_trim( $text ) {
-	return (string) preg_replace( '/^[' . AFOIDELI_ENQUIRY_JS_SPACE . ']+|[' . AFOIDELI_ENQUIRY_JS_SPACE . ']+\z/u', '', $text );
+	if ( 1 !== preg_match( '/^[' . AFOIDELI_ENQUIRY_JS_SPACE . ']*+((?:.*[^' . AFOIDELI_ENQUIRY_JS_SPACE . '])?)/su', (string) $text, $match ) ) {
+		throw new Afoideli_Enquiry_Unreadable( 'trim' );
+	}
+	return $match[1];
 }
 
 /**
@@ -101,13 +152,24 @@ function afoideli_enquiry_is_utf8( $text ) {
 
 /**
  * The length of valid UTF-8 text in UTF-16 code units, as JavaScript counts it: a character outside the Basic
- * Multilingual Plane counts two.
+ * Multilingual Plane counts two. Counted from the bytes, with no pattern: each character is its bytes but its
+ * continuation bytes (0x80 to 0xBF), and each four-byte character (lead byte 0xF0 to 0xF4) counts once more.
  *
  * @param string $text Valid UTF-8.
  * @return int
  */
 function afoideli_enquiry_length( $text ) {
-	return (int) preg_match_all( '/./su', $text ) + (int) preg_match_all( '/[\x{10000}-\x{10FFFF}]/u', $text );
+	$text  = (string) $text;
+	$bytes = count_chars( $text, 1 );
+	$units = strlen( $text );
+	foreach ( $bytes as $byte => $count ) {
+		if ( $byte >= 0x80 && $byte <= 0xBF ) {
+			$units -= $count;
+		} elseif ( $byte >= 0xF0 && $byte <= 0xF7 ) {
+			$units += $count;
+		}
+	}
+	return $units;
 }
 
 /**
@@ -122,7 +184,7 @@ function afoideli_enquiry_is_email( $value ) {
 	$atext = '[A-Za-z0-9!#$%&\'*+\/=?^_`{|}~-]';
 	$label = '[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?';
 	return is_string( $value ) && afoideli_enquiry_is_utf8( $value ) && afoideli_enquiry_length( $value ) <= AFOIDELI_ENQUIRY_FIELD_LIMITS['email']
-		&& 1 === preg_match( '/^(?=[^@]{1,64}@)' . $atext . '+(?:\.' . $atext . '+)*@' . $label . '(?:\.' . $label . ')+\z/u', $value );
+		&& afoideli_enquiry_match( '/^(?=[^@]{1,64}@)' . $atext . '+(?:\.' . $atext . '+)*@' . $label . '(?:\.' . $label . ')+\z/u', $value );
 }
 
 /**
@@ -135,10 +197,10 @@ function afoideli_enquiry_is_email( $value ) {
  * @return bool
  */
 function afoideli_enquiry_has_unsendable( $value, $multiline ) {
-	if ( 1 === preg_match( '/[\x{0}-\x{8}\x{B}\x{C}\x{E}-\x{1F}\x{7F}-\x{9F}\x{202A}-\x{202E}\x{2066}-\x{2069}]/u', $value ) ) {
+	if ( afoideli_enquiry_match( '/[\x{0}-\x{8}\x{B}\x{C}\x{E}-\x{1F}\x{7F}-\x{9F}\x{202A}-\x{202E}\x{2066}-\x{2069}]/u', $value ) ) {
 		return true;
 	}
-	return ! $multiline && ( 1 === preg_match( '/[\r\n\x{2028}\x{2029}\x{85}]/u', $value ) || str_contains( $value, "\t" ) || 1 === preg_match( '/(?![\x{200C}\x{200D}])[' . AFOIDELI_ENQUIRY_CF . ']/u', $value ) );
+	return ! $multiline && ( afoideli_enquiry_match( '/[\r\n\x{2028}\x{2029}\x{85}]/u', $value ) || str_contains( $value, "\t" ) || afoideli_enquiry_match( '/(?![\x{200C}\x{200D}])[' . AFOIDELI_ENQUIRY_CF . ']/u', $value ) );
 }
 
 /**
@@ -159,7 +221,7 @@ function afoideli_enquiry_is_required( $field ) {
  * @return string|null "required", "long", "characters" or "email".
  */
 function afoideli_enquiry_text_problem( $field, $value ) {
-	if ( '' === afoideli_enquiry_js_trim( (string) preg_replace( '/[' . AFOIDELI_ENQUIRY_CF . ']/u', '', $value ) ) ) {
+	if ( '' === afoideli_enquiry_js_trim( afoideli_enquiry_replace( '/[' . AFOIDELI_ENQUIRY_CF . ']/u', '', $value ) ) ) {
 		if ( afoideli_enquiry_is_required( $field ) ) {
 			return 'required';
 		}
@@ -185,7 +247,7 @@ function afoideli_enquiry_text_problem( $field, $value ) {
  * @return bool
  */
 function afoideli_enquiry_is_site_path( $value ) {
-	return is_string( $value ) && strlen( $value ) <= AFOIDELI_ENQUIRY_ATTACHMENTS['path'] && 1 === preg_match( '/^\/(?:[a-z0-9-]+(?:\/[a-z0-9-]+)*)?\z/', $value );
+	return is_string( $value ) && strlen( $value ) <= AFOIDELI_ENQUIRY_ATTACHMENTS['path'] && afoideli_enquiry_match( '/^\/(?:[a-z0-9-]+(?:\/[a-z0-9-]+)*)?\z/', $value );
 }
 
 /**
@@ -197,7 +259,7 @@ function afoideli_enquiry_is_site_path( $value ) {
  */
 function afoideli_enquiry_is_item_path( $value ) {
 	return is_string( $value ) && strlen( $value ) <= AFOIDELI_ENQUIRY_ATTACHMENTS['path']
-		&& 1 === preg_match( '/^\/(?:en\/)?(?:brands|collections|products|showrooms)\/[a-z0-9-]+(?:\?[a-z]{1,3}=[A-Za-z0-9._-]{1,60}(?:&[a-z]{1,3}=[A-Za-z0-9._-]{1,60}){0,9})?\z/', $value );
+		&& afoideli_enquiry_match( '/^\/(?:en\/)?(?:brands|collections|products|showrooms)\/[a-z0-9-]+(?:\?[a-z]{1,3}=[A-Za-z0-9._-]{1,60}(?:&[a-z]{1,3}=[A-Za-z0-9._-]{1,60}){0,9})?\z/', $value );
 }
 
 /**

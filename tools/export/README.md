@@ -26,11 +26,11 @@ Builds the site (`afoideli-web` at the commit of `site.lock.json`), crawls every
 | --- | --- |
 | Pages | 1,280 per language, the same keys in both (1,279 reached by links, and `/search`); with `/__not-found` and `/__frame`, 1,282 records per language |
 | Redirects | 62: the 26 of `content/site/redirects.json`, and 36 the crawl met (9 kitchen compositions × `/products/` and `/kitchens/` × 2 languages, each to its collection page's `#<slug>`) |
-| Client components | 79 files, 64 exports wrapped, 44 names met on pages; kept: 6 shell names met (8 more listed, never met), 13 page names met (RangeExplorer, HeadGallery listed, never met) |
-| Marks | FrameNav, EnquirySiteProvider (on `<main>`), Shortlist, SavedCount, Toast, FooterLanguages once per page; SaveToggle 9,444; FinishLinkProvider and SheetStage 2,074 each; SheetOptions 1,740 and 6 slots (sheets without options); LiveEnquiryForm 2,484; TileTabs 304; TileColours 154; FilterBar 38; SheetAxes 6; Home's three 2 each; the configurators 2 each. No two kept islands share an element. |
-| `data/` | 16.33 MB: `pages-el.pack` 6.60 MB, `pages-en.pack` 5.62 MB, `frags.pack` 4.9 KB (6 fragments: per language 2 `pre`, 1 `post`), `search-cards-el.json` 1.70 MB (120 KB gzipped), `search-cards-en.json` 1.56 MB (108 KB gzipped), `search-*.json` 0.62 MB, page indexes 0.15 MB, the rest 0.07 MB |
+| Client components | 79 files, 64 exports wrapped, 44 names met on pages; kept: 6 shell names met (8 more listed, never met), 14 page names met (RangeExplorer, HeadGallery listed, never met) |
+| Marks | FrameNav, EnquirySiteProvider (on `<main>`), Shortlist, SavedCount, Toast, FooterLanguages once per page; SaveToggle 9,444; FinishLinkProvider and SheetStage 2,074 each; SheetOptions 1,740 and 6 slots (sheets without options); LiveEnquiryForm 2,484; SectionNav 360 (every collection page); TileTabs 304; TileColours 154; FilterBar 38; SheetAxes 6; Home's three 2 each; the configurators 2 each. No two kept islands share an element. |
+| `data/` | 16.35 MB: `pages-el.pack` 6.61 MB, `pages-en.pack` 5.63 MB, `frags.pack` 4.9 KB (6 fragments: per language 2 `pre`, 1 `post`), `search-cards-el.json` 1.70 MB (120 KB gzipped), `search-cards-en.json` 1.56 MB (108 KB gzipped), `search-*.json` 0.62 MB, page indexes 0.15 MB, the rest 0.07 MB |
 | Search cards | 1,248 of 1,248 entries per language, from 2 results pages each |
-| Page islands | page records 12.22 MB with page islands, 10.56 MB without (+1.66 MB, compressed) |
+| Page islands | page records 12.24 MB with page islands, 10.56 MB without (+1.68 MB, compressed) |
 | Assets | `css` 0.14 MB, `fonts` 0.15 MB, `img` 3.20 MB, `media` 10.08 MB (9.4 MB of it one PDF, the Kronos journal the demo product `/products/dave-cabinet-highline` offers for download), `js/gen` 0.06 MB |
 | Theme folder | 29.95 MB; `zip -9` 24.83 MB |
 | Time | `npm run export -- --force`: 189 s on a quiet machine (prepare 2, instrument 1, both builds 34 with Turbopack's cache warm (40 and 47 s cold), crawl 136 including processing, assets 2, pack 13); 315 s while other builders' servers shared the 2 cores; `npm run export:verify` about 40 s, `--all` 2.5 to 6 min |
@@ -141,6 +141,7 @@ markers. The choice, from `.work/crawl/islands-report.json` (a sample is committ
 | Shortlist, SavedCount, Toast, FooterLanguages | shell | The saved-list drawer, its count, the toast region, the language links: props the same on every page (`{}` for the last three). |
 | MobileNav, SearchDrawer, SearchPanel, SearchButton, ShortlistButton, MenuButton, HeaderPanels, ProductsPanel | shell | Frame components of `components/ui` that only the gallery (`/ds-preview`) draws; listed so that they are kept if a page ever draws them. Not met at this commit. |
 | Hero, BrandLine, HomeBrowse | page | Home's opener (its worlds and photographs change by themselves and by its links), the line of brands, the by-type/by-space tiles. |
+| SectionNav | page | The page index under a collection page's head (`components/templates/detail`), on every collection page. Its props (each section's id and label) are in its markup too; it is listed so that every collection page's record names an island of `collection.js` (`scripts.json`), which marks the section in view and drives the page's other parts. |
 | TileColours, TileTabs, RangeExplorer | page | The tile layout's colours band and tabs, and the range explorer. |
 | HeadGallery, SheetStage, FinishLinkProvider, SheetOptions, SheetAxes | page | Galleries and the product sheet: pictures, finishes, the finish-to-photograph links. `Gallery` itself is not listed: `SheetStage` and `HeadGallery` draw it at their top with the same pictures, and two marks cannot share one element. |
 | FilterBar | page | Facets and every item's values: the listings' filters (up to 160 KB on the largest listing). `GroupedGrids`/`GroupNav` hold the same items again and are not listed. |
@@ -150,9 +151,9 @@ markers. The choice, from `.work/crawl/islands-report.json` (a sample is committ
 
 Not listed (their output is complete in the markup, or a parent's props hold their data): Header and MenuPanel (props
 that change by page: `variant`, `currentHref`; FrameNav holds their data; the closed MenuPanel renders nothing and
-React draws it, when opened, directly after the `<header>` marked FrameNav), Breadcrumb, SectionNav, PhotoRow,
-TechDisclosure (its table is in the markup, hidden), ContainedImage, ChipImage, TrimProbe, FinishRest, the providers
-SaveMarkProvider and ErrorContactProvider.
+React draws it, when opened, directly after the `<header>` marked FrameNav), Breadcrumb, PhotoRow, ChartRow and the
+StepButtons they draw, TechDisclosure (its table is in the markup, hidden), ContainedImage, ChipImage, TrimProbe,
+FinishRest, the providers SaveMarkProvider and ErrorContactProvider.
 
 **Addresses inside props are the site's own**, never tokens: site paths (`/collections/…`), the picture store's pictures
 as absolute addresses (`https://<mediaBase>/media/…`, as the site writes them with `MEDIA_BASE_URL` set, and as the

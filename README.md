@@ -17,7 +17,7 @@ Nothing is written to WordPress's database, so switching back to another theme r
 | --- | --- |
 | Every page in both languages, served by WordPress | Done: 1,280 pages per language from `afoideli-web` at `241fcdc`, each compared with the Node site (0 differences) and with what WordPress serves (0 differences) |
 | WordPress's own pages and posts in the site's frame, Not found, redirects | Done |
-| Behaviour of the frame (menu, search, saved list, Home's opener) | In progress |
+| Behaviour of the frame: menu on wide screens and phones, search field with live results, the search results page, saved list, toast, breadcrumb, Home's opener and line of brands | Done in theme version 0.2.0: 179 browser tests against WordPress, among them 113 comparisons of what the scripts draw with what React draws on the Node site (0 differences), and every page opened with no script error |
 | Behaviour of the pages (filters, option pickers, galleries, configurators) | Not started |
 | The enquiry form sending mail | Not started; the form says so |
 | With the live site's plugins (WPML, Yoast, WP Rocket, WooCommerce, Elementor) | Not tested: needs a copy of the live site |

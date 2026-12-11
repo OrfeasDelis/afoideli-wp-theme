@@ -3,7 +3,7 @@ Contributors: afoideli
 Requires at least: 6.4
 Tested up to: 7.2
 Requires PHP: 8.0
-Stable tag: 0.1.0
+Stable tag: 0.2.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -46,6 +46,9 @@ If the data folder is missing or incomplete, visitors see a short notice in plac
 No setting needs changing: the theme recognises the site's addresses itself, before WordPress's own rewrite rules. With "Plain" permalinks the addresses lose their trailing slash, and the server must still send every address to WordPress's index.php (nginx's usual try_files does; Apache does only with WordPress's .htaccess rules, which it writes when pretty permalinks are chosen).
 
 == Changelog ==
+
+= 0.2.0 =
+* The frame's behaviour in plain JavaScript: the menu on wide screens and phones, the search field with live results, the search results page, the saved list, the toast, the breadcrumb, Home's opener and line of brands.
 
 = 0.1.0 =
 * First version: pages from the pack in Greek and English, WordPress's pages, posts and Not found page in the site's frame.

@@ -6,7 +6,8 @@
  *      message (looked at, not counted);
  *   2. the data read with the form's rules (inc/enquiry/rules.php): a request the form does not make is refused whole;
  *   3. the honeypot, which only a script fills in, and the token's shape;
- *   4. the fields: a broken rule goes back to the form, which says how to fix it, before the time is looked at;
+ *   4. the fields: a broken rule goes back to the form, which says how to fix it, before the time is looked at (the
+ *      visitor's address also as WordPress's mail takes it: afoideli_enquiry_mail_takes());
  *   4a. the time the token dates the form at: too soon, or too old (then a new token);
  *   5. the page and each attached item looked up in the site's content as the pack holds it (inc/enquiry/site.php): the
  *      email writes only the words and addresses the site gives them; a page the site does not serve is refused, an item
@@ -23,6 +24,40 @@
  */
 
 defined( 'ABSPATH' ) || exit;
+
+/**
+ * A request as read, with the visitor's address also checked as WordPress's mail checks it. wp_mail() hands the Reply-To
+ * address to PHPMailer, which checks it with is_email(): an address the site's rule takes that is_email() refuses (one
+ * shorter than six characters, such as a@b.c, or one that a plugin's is_email filter refuses) could not stand in the
+ * email, so the form is told to correct it, as it is told of an address the site's rule refuses. The Node site sends
+ * such an address.
+ *
+ * @param array $read afoideli_enquiry_read()'s answer, ok or invalid.
+ * @return array The same, or invalid with the email's problem among the others in the form's order.
+ */
+function afoideli_enquiry_mail_takes( $read ) {
+	$email    = 'ok' === $read['kind'] ? $read['request']['email'] : $read['values']['email'];
+	$problems = 'invalid' === $read['kind'] ? $read['problems'] : array();
+	if ( in_array( 'email', array_column( $problems, 'field' ), true ) || false !== is_email( $email ) ) {
+		return $read;
+	}
+	$problems[] = array(
+		'field'   => 'email',
+		'problem' => 'email',
+	);
+	$order = array_flip( AFOIDELI_ENQUIRY_FIELDS );
+	$keyed = array();
+	foreach ( $problems as $index => $problem ) {
+		$keyed[] = array( $order[ $problem['field'] ], $index, $problem );
+	}
+	sort( $keyed );
+	return array(
+		'kind'     => 'invalid',
+		'problems' => array_column( $keyed, 2 ),
+		'token'    => $read['token'],
+		'trap'     => $read['trap'],
+	);
+}
 
 /**
  * Handles one enquiry.
@@ -53,6 +88,7 @@ function afoideli_enquiry_handle( $pairs, $address, $now ) {
 	if ( ! afoideli_enquiry_token_shaped( $read['token'] ) ) {
 		return array( 'outcome' => 'refused' ) + $entered;
 	}
+	$read    = afoideli_enquiry_mail_takes( $read );
 	$age     = afoideli_enquiry_check_token( $read['token'], $now );
 	$renewed = 'expired' === $age ? array( 'token' => afoideli_enquiry_issue_token( $now ) ) : array();
 	if ( 'invalid' === $read['kind'] ) {

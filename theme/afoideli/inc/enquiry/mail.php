@@ -191,6 +191,26 @@ function afoideli_enquiry_parse_recipients( $value ) {
 }
 
 /**
+ * The addresses when WordPress's mail takes each of them, else null. wp_mail() hands every address to PHPMailer, which
+ * checks it with is_email(): an address the site's rule takes that is_email() refuses (one shorter than six characters,
+ * or one that a plugin's is_email filter refuses) could not be sent to.
+ *
+ * @param string[]|null $list Addresses, or null.
+ * @return string[]|null
+ */
+function afoideli_enquiry_mailable( $list ) {
+	if ( null === $list ) {
+		return null;
+	}
+	foreach ( $list as $address ) {
+		if ( false === is_email( $address ) ) {
+			return null;
+		}
+	}
+	return $list;
+}
+
+/**
  * Where enquiries go, and from which setting: the constant AFOIDELI_ENQUIRY_TO of wp-config.php when it is defined; else
  * the theme's field under Settings, General (the option afoideli_enquiry_to) when it holds addresses; else the site's
  * administration email address. `to` is null when the setting in use is not valid: nothing can be sent then.
@@ -202,20 +222,20 @@ function afoideli_enquiry_recipients() {
 		$value = constant( 'AFOIDELI_ENQUIRY_TO' );
 		return array(
 			'source' => 'constant',
-			'to'     => afoideli_enquiry_parse_recipients( is_array( $value ) ? implode( ',', array_filter( $value, 'is_string' ) ) : $value ),
+			'to'     => afoideli_enquiry_mailable( afoideli_enquiry_parse_recipients( is_array( $value ) ? implode( ',', array_filter( $value, 'is_string' ) ) : $value ) ),
 		);
 	}
 	$option = get_option( 'afoideli_enquiry_to', '' );
 	if ( is_string( $option ) && '' !== trim( $option ) ) {
 		return array(
 			'source' => 'option',
-			'to'     => afoideli_enquiry_parse_recipients( $option ),
+			'to'     => afoideli_enquiry_mailable( afoideli_enquiry_parse_recipients( $option ) ),
 		);
 	}
 	$admin = get_option( 'admin_email', '' );
 	return array(
 		'source' => 'admin',
-		'to'     => is_string( $admin ) && afoideli_enquiry_is_email( $admin ) ? array( $admin ) : null,
+		'to'     => is_string( $admin ) && afoideli_enquiry_is_email( $admin ) ? afoideli_enquiry_mailable( array( $admin ) ) : null,
 	);
 }
 
@@ -273,7 +293,9 @@ function afoideli_enquiry_send( $to, $subject, $text, $reply_to, $site ) {
 		sort( $recipients );
 		$expected = $owners;
 		sort( $expected );
-		if ( $recipients !== $expected || array( $visitor ) !== $replies || in_array( $visitor, array_merge( $recipients, $copies ), true ) ) {
+		// To holds the owner's addresses alone, whoever the visitor is (an owner trying the form with his own address
+		// stands in To as an owner); a copy to the visitor's address would make the site a relay.
+		if ( $recipients !== $expected || array( $visitor ) !== $replies || ( in_array( $visitor, $copies, true ) && ! in_array( $visitor, $owners, true ) ) ) {
 			// A message this send did not write: without recipients PHPMailer refuses it, and wp_mail() answers false.
 			$mailer->clearAllRecipients();
 		}

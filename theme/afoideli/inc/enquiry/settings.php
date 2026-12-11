@@ -49,7 +49,7 @@ function afoideli_enquiry_sanitize_to( $value ) {
 	if ( '' === trim( $value ) ) {
 		return '';
 	}
-	$list = afoideli_enquiry_parse_recipients( $value );
+	$list = afoideli_enquiry_mailable( afoideli_enquiry_parse_recipients( $value ) );
 	if ( null === $list ) {
 		add_settings_error( 'afoideli_enquiry_to', 'afoideli_enquiry_to', __( 'Enquiries go to: write one to five email addresses, such as name@example.com, separated by commas, each once. The previous value is kept.', 'afoideli' ) );
 		$old = get_option( 'afoideli_enquiry_to', '' );

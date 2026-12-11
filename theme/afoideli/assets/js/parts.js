@@ -350,9 +350,10 @@
   function makeSwatchGroup(fieldset, initial) {
     const props = fieldset !== null && !Array.isArray(initial.options) ? { ...shapeFromMarkup(fieldset), ...initial, options: optionsFromMarkup(fieldset) } : { ...initial };
     const optionsNow = () => (Array.isArray(props.options) ? props.options.filter((option) => option !== null && typeof option === "object") : []);
+    /** The choice the group holds while the consumer does not (no `value`). */
+    let held = null;
     const controlled = () => props.value !== undefined;
     const chosenNow = () => (controlled() ? props.value : held);
-    let held = null;
     let restOpen = false;
     let tabStop = null;
     let legendId = null;

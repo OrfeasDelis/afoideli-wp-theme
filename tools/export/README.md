@@ -103,7 +103,8 @@ as `&nbsp;`, `<`/`>` in attributes per the serialisation algorithm.)
   `token` input keeps its place with `value=""` (it was the Node server's per-request signature), and the same value
   is emptied in the form's island props (`LiveEnquiryForm`'s `live.token`).
 - The form is the variant of a server without mail settings, as the oracle runs: `live.sending` is false and the
-  submit row says «Η αποστολή δεν έχει ρυθμιστεί…» / "Sending is not set up on this copy of the site: nothing is sent."
+  submit row says the message `offNote` («Η αποστολή δεν έχει ρυθμιστεί σε αυτό το αντίγραφο του ιστότοπου: δεν
+  αποστέλλεται τίποτα.» / "Sending is not set up on this copy of the site: nothing is sent.").
   The sending variant needs only `SMTP_HOST`, `ENQUIRY_FROM` and `ENQUIRY_TO` in the environment of the crawl's and the
   oracle's `next start` (no secret is needed to render it; nothing is sent while crawling).
 - `href` of `<a>`/`<area>` and `action` of `<form>` starting with `/` (not `//`, not `/_next/`): `%%URL:<path>%%` +

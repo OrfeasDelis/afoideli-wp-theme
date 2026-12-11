@@ -376,7 +376,7 @@ await compare("a tile selection of a colour the range does not have", form({ pag
 section("The request: size, method, content type, origin, query");
 {
   const big = await send([], { body: `message=${"a".repeat(300000)}` });
-  check("a body over 256 KB: 413, refused, nothing read", big.status === 413 && big.json?.outcome === "refused" && big.headers.get("cache-control") === "no-store", `${big.status} ${JSON.stringify(big.json)}`);
+  check("a body over 256 KB: 413, refused, nothing read, not cached, not indexed", big.status === 413 && big.json?.outcome === "refused" && big.headers.get("cache-control") === "no-store" && big.headers.get("x-robots-tag") === "noindex", `${big.status} ${JSON.stringify(big.json)}`);
   const stream = new ReadableStream({
     start(controller) {
       controller.enqueue(new TextEncoder().encode(new URLSearchParams(form()).toString()));

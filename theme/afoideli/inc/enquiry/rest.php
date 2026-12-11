@@ -38,6 +38,7 @@ function afoideli_enquiry_early_size() {
 	$length = isset( $_SERVER['CONTENT_LENGTH'] ) ? (string) $_SERVER['CONTENT_LENGTH'] : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- compared, never printed.
 	if ( 1 !== preg_match( '/^[0-9]{1,9}\z/', $length ) || (int) $length > AFOIDELI_ENQUIRY_MAX_BODY ) {
 		header( 'Cache-Control: no-store' );
+		header( 'X-Robots-Tag: noindex' );
 		wp_send_json( array( 'outcome' => 'refused' ), 413 );
 	}
 }

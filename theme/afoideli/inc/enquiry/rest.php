@@ -1,0 +1,189 @@
+<?php
+/**
+ * The enquiry's two REST routes, the theme's own (SPEC 6.1):
+ *   - GET  afoideli/v1/enquiry/token: a fresh token that dates the form, {"token": "…"}; the form's script asks for it
+ *     when the visitor first touches the form, since a page may come from a cache;
+ *   - POST afoideli/v1/enquiry: the form's data, as application/x-www-form-urlencoded, every field in the form's order;
+ *     the answer is the site's result (lib/mail/result.ts) as JSON, inc/enquiry/handler.php.
+ * Both are public (permission_callback open): the checks are the enquiry's own, and every byte is taken as hostile.
+ * Before the handler reads a field: the body's size (256 KB at most, the Node site's limit for its action), the content
+ * type, that the request comes from the site's own pages (its Origin, and Sec-Fetch-Site where the browser sends it),
+ * and that its address names no parameter the form never sends. A refusal says only that the request was refused. A
+ * WordPress nonce would protect nothing here: every visitor who is not logged in shares one, so none is used.
+ * Answers are never cached (Cache-Control: no-store).
+ *
+ * @package afoideli
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+/** The routes' namespace. */
+const AFOIDELI_ENQUIRY_NAMESPACE = 'afoideli/v1';
+
+/** The largest body the send route reads, in bytes (next.config.ts, serverActions.bodySizeLimit). */
+const AFOIDELI_ENQUIRY_MAX_BODY = 262144;
+
+/**
+ * Refuses a send whose body is larger than the route reads, or whose size is not stated, before WordPress's REST server
+ * copies the body into memory (it does so before any route's callback runs). PHP itself has read the body by then, up
+ * to its post_max_size: the web server's own limit is what keeps a larger one out.
+ */
+function afoideli_enquiry_early_size() {
+	if ( ! defined( 'REST_REQUEST' ) || ! REST_REQUEST || ! isset( $GLOBALS['wp']->query_vars['rest_route'] ) || 'POST' !== afoideli_request_method() ) {
+		return;
+	}
+	if ( '/' . AFOIDELI_ENQUIRY_NAMESPACE . '/enquiry' !== untrailingslashit( (string) $GLOBALS['wp']->query_vars['rest_route'] ) ) {
+		return;
+	}
+	$length = isset( $_SERVER['CONTENT_LENGTH'] ) ? (string) $_SERVER['CONTENT_LENGTH'] : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- compared, never printed.
+	if ( 1 !== preg_match( '/^[0-9]{1,9}\z/', $length ) || (int) $length > AFOIDELI_ENQUIRY_MAX_BODY ) {
+		header( 'Cache-Control: no-store' );
+		wp_send_json( array( 'outcome' => 'refused' ), 413 );
+	}
+}
+add_action( 'rest_api_init', 'afoideli_enquiry_early_size', 0 );
+
+/**
+ * Registers the two routes.
+ */
+function afoideli_enquiry_routes() {
+	register_rest_route(
+		AFOIDELI_ENQUIRY_NAMESPACE,
+		'/enquiry',
+		array(
+			'methods'             => 'POST',
+			'callback'            => 'afoideli_enquiry_rest_send',
+			'permission_callback' => '__return_true',
+		)
+	);
+	register_rest_route(
+		AFOIDELI_ENQUIRY_NAMESPACE,
+		'/enquiry/token',
+		array(
+			'methods'             => 'GET',
+			'callback'            => 'afoideli_enquiry_rest_token',
+			'permission_callback' => '__return_true',
+		)
+	);
+}
+add_action( 'rest_api_init', 'afoideli_enquiry_routes' );
+
+/**
+ * The addresses the routes print in the page's config block (SPEC 6), for the form's script.
+ *
+ * @return array{send: string, token: string}
+ */
+function afoideli_enquiry_addresses() {
+	return array(
+		'send'  => rest_url( AFOIDELI_ENQUIRY_NAMESPACE . '/enquiry' ),
+		'token' => rest_url( AFOIDELI_ENQUIRY_NAMESPACE . '/enquiry/token' ),
+	);
+}
+
+/**
+ * The origins of the site's own pages: the home address's and the request's own host, in the scheme it was asked in.
+ *
+ * @return string[] Lower-case origins, without a trailing slash.
+ */
+function afoideli_enquiry_origins() {
+	$origins = array();
+	foreach ( array( afoideli_home(), home_url() ) as $home ) {
+		$parts = wp_parse_url( $home );
+		if ( is_array( $parts ) && isset( $parts['scheme'], $parts['host'] ) ) {
+			$origins[] = strtolower( $parts['scheme'] . '://' . $parts['host'] . ( isset( $parts['port'] ) ? ':' . $parts['port'] : '' ) );
+		}
+	}
+	$host = isset( $_SERVER['HTTP_HOST'] ) ? strtolower( (string) $_SERVER['HTTP_HOST'] ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- compared, never printed.
+	if ( 1 === preg_match( '/^[a-z0-9.-]+(?::[0-9]{1,5})?\z|^\[[0-9a-f:.]+\](?::[0-9]{1,5})?\z/', $host ) ) {
+		$origins[] = ( is_ssl() ? 'https://' : 'http://' ) . $host;
+	}
+	/**
+	 * Filters the origins whose pages may send enquiries: by default the site's home address's and the request's own.
+	 * A site whose pages are served from another domain than the one its REST API answers on adds that domain's origin.
+	 *
+	 * @param string[] $origins Lower-case origins such as "https://example.gr".
+	 */
+	return array_map( 'strtolower', array_filter( (array) apply_filters( 'afoideli_enquiry_origins', array_values( array_unique( $origins ) ) ), 'is_string' ) );
+}
+
+/**
+ * Whether a request comes from the site's own pages: a browser's Sec-Fetch-Site, when sent, is "same-origin"; its
+ * Origin, when sent, is the site's. A POST must name its Origin, as every browser does.
+ *
+ * @param WP_REST_Request $request The request.
+ * @param bool            $post    Whether the Origin header is required.
+ * @return bool
+ */
+function afoideli_enquiry_same_origin( $request, $post ) {
+	$fetch = $request->get_header( 'sec_fetch_site' );
+	if ( null !== $fetch && 'same-origin' !== strtolower( $fetch ) ) {
+		return false;
+	}
+	$origin = $request->get_header( 'origin' );
+	if ( null === $origin || '' === $origin ) {
+		return ! $post;
+	}
+	return in_array( strtolower( rtrim( $origin, '/' ) ), afoideli_enquiry_origins(), true );
+}
+
+/**
+ * Whether the request's address names a parameter other than WordPress's own route (rest_route, with plain
+ * permalinks): the form's script never sends one (_method, _envelope, _jsonp…).
+ *
+ * @param WP_REST_Request $request The request.
+ * @return bool
+ */
+function afoideli_enquiry_foreign_query( $request ) {
+	return array() !== array_diff( array_keys( (array) $request->get_query_params() ), array( 'rest_route' ) );
+}
+
+/**
+ * A JSON answer that no cache keeps.
+ *
+ * @param array $data   The answer.
+ * @param int   $status The status.
+ * @return WP_REST_Response
+ */
+function afoideli_enquiry_answer( $data, $status = 200 ) {
+	$response = new WP_REST_Response( $data, $status );
+	$response->header( 'Cache-Control', 'no-store' );
+	$response->header( 'X-Robots-Tag', 'noindex' );
+	return $response;
+}
+
+/**
+ * GET afoideli/v1/enquiry/token: a fresh token, or a refusal for a request from another site's page.
+ *
+ * @param WP_REST_Request $request The request.
+ * @return WP_REST_Response
+ */
+function afoideli_enquiry_rest_token( $request ) {
+	if ( ! afoideli_enquiry_same_origin( $request, false ) || afoideli_enquiry_foreign_query( $request ) ) {
+		return afoideli_enquiry_answer( array( 'outcome' => 'refused' ), 403 );
+	}
+	return afoideli_enquiry_answer( array( 'token' => afoideli_enquiry_issue_token( afoideli_enquiry_now() ) ) );
+}
+
+/**
+ * POST afoideli/v1/enquiry: the enquiry, answered with the site's result.
+ *
+ * @param WP_REST_Request $request The request.
+ * @return WP_REST_Response
+ */
+function afoideli_enquiry_rest_send( $request ) {
+	$length = (string) $request->get_header( 'content_length' );
+	$body   = $request->get_body();
+	if ( 1 !== preg_match( '/^[0-9]{1,9}\z/', $length ) || (int) $length > AFOIDELI_ENQUIRY_MAX_BODY || strlen( $body ) > AFOIDELI_ENQUIRY_MAX_BODY ) {
+		return afoideli_enquiry_answer( array( 'outcome' => 'refused' ), 413 );
+	}
+	$type = (string) $request->get_header( 'content_type' );
+	if ( 1 !== preg_match( '/^application\/x-www-form-urlencoded(?:[ \t]*;[ \t]*charset=utf-8)?\z/i', $type )
+		|| ! afoideli_enquiry_same_origin( $request, true ) || afoideli_enquiry_foreign_query( $request ) || array() !== $request->get_file_params() ) {
+		return afoideli_enquiry_answer( array( 'outcome' => 'refused' ) );
+	}
+	$pairs = afoideli_enquiry_parse_body( $body );
+	if ( null === $pairs ) {
+		return afoideli_enquiry_answer( array( 'outcome' => 'refused' ) );
+	}
+	return afoideli_enquiry_answer( afoideli_enquiry_handle( $pairs, afoideli_enquiry_client_address(), afoideli_enquiry_now() ) );
+}

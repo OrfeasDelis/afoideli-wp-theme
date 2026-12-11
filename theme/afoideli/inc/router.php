@@ -262,6 +262,12 @@ function afoideli_parse_request( $parse, $wp, $extra = '' ) {
 		}
 	}
 
+	// A language whose index cannot be read cannot say which of its addresses are pages: none is answered as Not found.
+	if ( in_array( $request['lang'], (array) afoideli_manifest_value( 'langs', array() ), true ) && null === afoideli_index( 'pages-' . $request['lang'] ) ) {
+		afoideli_route_state( array( 'fail' => 503 ) );
+		$wp->query_vars = array();
+		return false;
+	}
 	// The special pages are printed by the templates, never answered at an address of their own.
 	if ( str_starts_with( $request['key'], '/__' ) || ! afoideli_pack_has( $request['lang'], $request['key'] ) ) {
 		return $parse;

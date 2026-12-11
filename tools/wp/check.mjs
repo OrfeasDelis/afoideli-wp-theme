@@ -169,7 +169,7 @@ check("wp-login.php: the administrator logs in", login.status === 302 && cookies
 const themes = await get("/wp-admin/themes.php", { headers: { Cookie: cookies } });
 check("wp-admin/themes.php: 200, lists the theme with its screenshot", themes.status === 200 && themes.text.includes("Afoi Deli Floor + Bath") && themes.text.includes("afoideli/screenshot.png"), String(themes.status));
 const dashboard = await get("/wp-admin/", { headers: { Cookie: cookies } });
-check("wp-admin/: 200, no notice about the pack", dashboard.status === 200 && !dashboard.text.includes("the site's pages cannot be read"), String(dashboard.status));
+check("wp-admin/: 200, no notice about the pack", dashboard.status === 200 && !dashboard.text.includes("Afoi Deli: the site&#039;s pages cannot be read"), String(dashboard.status));
 const asAdmin = await get(new URL(url("/collections/kronos-rocks")).pathname, { headers: { Cookie: cookies } });
 check("pack page for a logged-in administrator: admin bar and its offsets", asAdmin.status === 200 && asAdmin.text.includes('id="wpadminbar"') && asAdmin.text.includes("assets/css/admin-bar.css") && /<body class="[^"]*admin-bar/.test(asAdmin.text));
 const rest = await get("/wp-json/");

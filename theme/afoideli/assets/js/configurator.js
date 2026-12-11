@@ -632,7 +632,8 @@
       steps.draw(view.steps);
       documentsPart.draw(documentsView(view.summary, enquiryHref));
       barPart.draw(barView(view.summary, barVisible));
-      AFD.saved.toggle(save, { variant: "secondary", block: true, item: view.summary.save });
+      // The save toggle (SaveToggle, secondary, the actions' width) holds the selection as it now stands.
+      if (AFD.saved !== undefined && typeof AFD.saved.toggle === "function") AFD.saved.toggle(save, { variant: "secondary", block: true, item: view.summary.save });
     }
 
     /**

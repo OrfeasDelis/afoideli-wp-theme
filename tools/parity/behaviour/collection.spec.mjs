@@ -11,8 +11,37 @@
 // layout with a row of four photographs that overflows at every width (fima-slide), the rest of the finishes
 // (ceramica-cielo-ares, -enjoy, zebis-smile, the largest page zucchetti-veloce, and ceramica-cielo-itaca beside its
 // configurator), the row of colour charts (zebis-smile), a row of one photograph (kronos-kore), the kitchen layout
-// (scavolini-poetica), the smallest page and a page index of two links (antonio-lupi-collage).
+// (scavolini-poetica), the smallest page and a page index of two links (antonio-lupi-collage). The colours band
+// (TileColours, with the range explorer's parts): the slabs choose the colour and the surfaces the slabs, the legend, the
+// sizes and the codes follow, a surface that does not offer the colour moves the choice, «Ζητήστε δείγματα» sets the
+// enquiry form to samples with the pair attached, the save button saves the exact pair; on the reference page (three
+// surfaces), a page whose surfaces strike out most colours (florim-araldica), the largest band (florim-marble: 32
+// colours on five surfaces), the most surfaces (florim-buildtech20: eight), one surface (florim-i-filati: 34 colours),
+// one colour on one surface (florim-euridice) and surfaces with no size row (mutina-faces-figures). The expected values
+// come from the record's props in the pack and the site's own rules as the theme ships them (gen/collection.js).
+import fs from "node:fs";
+import zlib from "node:zlib";
 import { expect, test, words } from "./fixtures.mjs";
+
+/** The collection pages' rules as the theme ships them (gen/collection.js), run here with a window of their own. */
+const shim = {};
+new Function("window", fs.readFileSync(new URL("../../../theme/afoideli/assets/js/gen/collection.js", import.meta.url), "utf8"))(shim);
+const rules = shim.AFD.lib.collection;
+
+/** A page's island props, as the pack holds what React was given: { <name>: [props…] }. */
+const packs = new Map();
+function islandsOf(lang, key) {
+  if (!packs.has(lang)) {
+    const index = new Map();
+    for (const [, name, offset, length] of fs.readFileSync(new URL(`../../../theme/afoideli/data/pages-${lang}.idx.php`, import.meta.url), "utf8").matchAll(/^'((?:[^'\\]|\\.)*)' => \[(\d+), (\d+)\],$/gmu)) {
+      index.set(name.replace(/\\(['\\])/gu, "$1"), [Number(offset), Number(length)]);
+    }
+    packs.set(lang, { index, pack: fs.readFileSync(new URL(`../../../theme/afoideli/data/pages-${lang}.pack`, import.meta.url)) });
+  }
+  const { index, pack } = packs.get(lang);
+  const [offset, length] = index.get(key);
+  return JSON.parse(zlib.inflateRawSync(pack.subarray(offset, offset + length)).toString("utf8")).islands;
+}
 
 const WIDE = { width: 1440, height: 900 };
 const PHONE = { width: 390, height: 844 };
@@ -518,4 +547,235 @@ test.describe("beside the configurators", () => {
       }
     });
   }
+});
+
+test.describe("the colours band", () => {
+  /** What the band shows for a pair, as TileColours draws it from its props. */
+  function expected(props, surface, colour) {
+    const { explorer } = props;
+    const choice = rules.choiceOf(explorer.colours, explorer.surfaces, colour, surface);
+    const rows = rules.rowsFor(explorer.formats[surface], colour);
+    return {
+      options: props.slabs[surface],
+      colour: choice.colour.name,
+      description: choice.surface.description,
+      tag: `(${choice.colour.name} · ${choice.surface.name})`,
+      rows: rows.map((row) => ({ text: `${rules.sizeWithUnit(row.format)} · ${row.thickness} ${row.grip ? `${row.grip} ` : ""}${row.label ?? ""}`, code: row.code ?? "" })),
+    };
+  }
+
+  async function shows(band, props, surface, colour) {
+    const want = expected(props, surface, colour);
+    const slabs = band.locator(".fb-tile-slabs--choose [role=radio]");
+    await expect(slabs).toHaveCount(want.options.length);
+    const states = await slabs.evaluateAll((radios) => radios.map((radio) => ({ checked: radio.getAttribute("aria-checked"), disabled: radio.getAttribute("aria-disabled"), struck: radio.classList.contains("ad-swatch--unavailable") })));
+    expect(states).toEqual(
+      want.options.map((option) => ({ checked: option.value === colour ? "true" : "false", disabled: option.status === "unavailable" ? "true" : null, struck: option.status === "unavailable" })),
+    );
+    await expect(band.locator(".fb-tile-slabs--choose legend > output")).toHaveText(want.colour);
+    await expect(band.locator(".fb-tile-colours__detail > fieldset > legend > output")).toHaveText(want.description);
+    const surfaces = band.locator(".fb-tile-colours__detail [role=radio]");
+    const chosen = props.explorer.surfaces.findIndex((entry) => entry.id === surface);
+    await expect(surfaces.nth(chosen)).toHaveAttribute("aria-checked", "true");
+    await expect(surfaces.nth(chosen)).toHaveAttribute("tabindex", "0");
+    const sizes = band.locator(".fb-tile-colours__sizes > div:not(.fb-actions)");
+    if (want.rows.length === 0) {
+      await expect(sizes).toHaveCount(0);
+      return;
+    }
+    await expect(sizes.locator(":scope > p.ad-label > .ad-muted")).toHaveText(want.tag);
+    const rows = await sizes.locator(".ad-formatlist__row").evaluateAll((all) => all.map((row) => ({ text: row.children[0].textContent, code: row.children[1].textContent })));
+    expect(rows).toEqual(want.rows);
+  }
+
+  for (const [lang, prefix, key] of [
+    ["el", "", "/collections/ceramica-sant-agostino-lunaris"],
+    ["en", "/en", "/collections/ceramica-sant-agostino-lunaris"],
+    ["el", "", "/collections/florim-araldica"],
+    ["el", "", "/collections/florim-marble"],
+    ["el", "", "/collections/florim-buildtech20"],
+    ["el", "", "/collections/florim-i-filati"],
+    ["el", "", "/collections/florim-euridice"],
+    ["el", "", "/collections/mutina-faces-figures"],
+  ]) {
+    test(`${lang}: ${key}: the slabs choose the colour, the surfaces the slabs; the legends, sizes and codes follow`, async ({ page, site }) => {
+      test.setTimeout(180_000);
+      const props = islandsOf(lang, key).TileColours[0];
+      const { explorer } = props;
+      await page.setViewportSize(WIDE);
+      await open(page, site, `${prefix}${key}`);
+      const band = page.locator("main .fb-tile-colours");
+      const slabs = band.locator(".fb-tile-slabs--choose [role=radio]");
+      const surfaces = band.locator(".fb-tile-colours__detail [role=radio]");
+      await expect(band.locator(".fb-tile-slabs--choose legend")).toHaveText(`${props.legend} ${expected(props, explorer.surfaces[0].id, rules.firstChoice(props.slabs[explorer.surfaces[0].id])).colour}`);
+      await expect(band.locator(".fb-tile-colours__detail > fieldset > .ad-segmented")).toHaveAttribute("aria-label", words(lang).ds.surface);
+      let surface = explorer.surfaces[0].id;
+      let colour = rules.firstChoice(props.slabs[surface]) ?? explorer.colours[0].id;
+      await shows(band, props, surface, colour);
+      for (const [index, entry] of explorer.surfaces.entries()) {
+        // A surface: a colour it does not offer moves the choice to the first it offers.
+        if (index > 0) {
+          await surfaces.nth(index).click();
+          surface = entry.id;
+          if (props.slabs[surface].find((option) => option.value === colour)?.status === "unavailable") colour = rules.firstChoice(props.slabs[surface]) ?? colour;
+          await shows(band, props, surface, colour);
+        }
+        // The last colour it offers, by a click.
+        const offered = props.slabs[surface].map((option, position) => ({ option, position })).filter(({ option }) => option.status !== "unavailable");
+        const last = offered[offered.length - 1];
+        await slabs.nth(last.position).click();
+        colour = last.option.value;
+        await shows(band, props, surface, colour);
+        await expect(slabs.nth(last.position)).toBeFocused();
+        // A struck-through slab cannot be chosen.
+        const struck = props.slabs[surface].findIndex((option) => option.status === "unavailable");
+        if (struck >= 0) {
+          await slabs.nth(struck).click({ force: true });
+          await shows(band, props, surface, colour);
+          await slabs.nth(last.position).focus();
+        }
+        // The arrow keys move and choose, wrapping and skipping struck-through slabs; Home and End go to the ends.
+        await page.keyboard.press("ArrowRight");
+        colour = offered[0].option.value;
+        await shows(band, props, surface, colour);
+        await expect(slabs.nth(offered[0].position)).toBeFocused();
+        await page.keyboard.press("End");
+        colour = last.option.value;
+        await shows(band, props, surface, colour);
+        await page.keyboard.press("Home");
+        colour = offered[0].option.value;
+        await shows(band, props, surface, colour);
+        await page.keyboard.press("ArrowLeft");
+        colour = last.option.value;
+        await shows(band, props, surface, colour);
+      }
+      // The surfaces by the keyboard: the arrows move and choose, wrapping.
+      if (explorer.surfaces.length > 1) {
+        await surfaces.nth(explorer.surfaces.length - 1).focus();
+        await page.keyboard.press("ArrowRight");
+        surface = explorer.surfaces[0].id;
+        if (props.slabs[surface].find((option) => option.value === colour)?.status === "unavailable") colour = rules.firstChoice(props.slabs[surface]) ?? colour;
+        await shows(band, props, surface, colour);
+        await expect(surfaces.nth(0)).toBeFocused();
+      }
+    });
+  }
+
+  for (const [lang, prefix] of [
+    ["el", ""],
+    ["en", "/en"],
+  ]) {
+    test(`${lang}: the save button saves the exact pair, and follows the choice`, async ({ page, site }) => {
+      const key = "/collections/ceramica-sant-agostino-lunaris";
+      const props = islandsOf(lang, key).TileColours[0];
+      const { explorer } = props;
+      const ds = words(lang).ds;
+      await page.setViewportSize(WIDE);
+      await open(page, site, `${prefix}${key}`);
+      const band = page.locator("main .fb-tile-colours");
+      const save = band.locator(".fb-actions > button");
+      await band.locator(".fb-tile-colours__detail [role=radio]").nth(1).click();
+      await band.locator(".fb-tile-slabs--choose [role=radio]").nth(2).click();
+      await expect(save).toHaveAttribute("aria-pressed", "false");
+      await save.click();
+      const [colour, surface] = [explorer.colours[2], explorer.surfaces[1]];
+      const item = rules.selectionItem(explorer, { colour, surface }, explorer.material[colour.id][surface.id].swatch, explorer.formats[surface.id]);
+      await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("afoideli:saved-list:v1") ?? "[]"))).toEqual([item]);
+      await expect(save).toHaveAttribute("aria-pressed", "true");
+      await expect(save).toHaveText(ds.saved);
+      await expect(page.locator(".ad-toast")).toHaveText(`${ds.addedToast}: ${item.name}`);
+      // Another pair is not saved; back to the saved one, the button says so again.
+      await band.locator(".fb-tile-slabs--choose [role=radio]").nth(3).click();
+      await expect(save).toHaveAttribute("aria-pressed", "false");
+      await expect(save).toHaveText(ds.save);
+      await band.locator(".fb-tile-colours__detail [role=radio]").nth(0).click();
+      await band.locator(".fb-tile-colours__detail [role=radio]").nth(1).click();
+      await band.locator(".fb-tile-slabs--choose [role=radio]").nth(2).click();
+      await expect(save).toHaveAttribute("aria-pressed", "true");
+      // Removed from the band's button.
+      await save.click();
+      await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("afoideli:saved-list:v1") ?? "[]"))).toEqual([]);
+      await expect(save).toHaveAttribute("aria-pressed", "false");
+      await expect(page.locator(".ad-toast")).toHaveText(`${ds.removedToast}: ${item.name}`);
+    });
+  }
+
+  for (const [key, surfaceAt] of [
+    ["/collections/ceramica-sant-agostino-lunaris", 1],
+    ["/collections/florim-araldica", 1],
+    ["/collections/mutina-faces-figures", 1],
+  ]) {
+    test(`${key}: «Ζητήστε δείγματα» leads to the form, set to samples with the chosen pair attached`, async ({ page, site }) => {
+      const props = islandsOf("el", key).TileColours[0];
+      const { explorer } = props;
+      // The surface's last colour it offers.
+      const colourAt = props.slabs[explorer.surfaces[surfaceAt].id].findLastIndex((option) => option.status !== "unavailable");
+      // Under reduced motion the page jumps to the form at once.
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.setViewportSize(WIDE);
+      await open(page, site, key);
+      // On the theme, a stand-in for the enquiry form's script records what the action asks of it.
+      if (!site.isOracle) {
+        await page.evaluate(() => {
+          window.__afdPrefills = [];
+          window.AFD.enquiry = { prefill: (request) => window.__afdPrefills.push(JSON.parse(JSON.stringify(request))) };
+        });
+      }
+      const band = page.locator("main .fb-tile-colours");
+      await band.locator(".fb-tile-colours__detail [role=radio]").nth(surfaceAt).click();
+      await band.locator(".fb-tile-slabs--choose [role=radio]").nth(colourAt).click();
+      const choice = { colour: explorer.colours[colourAt], surface: explorer.surfaces[surfaceAt] };
+      const attached = rules.selectionEnquiry(explorer, choice, explorer.formats[choice.surface.id]);
+      const link = band.locator(".fb-actions > a");
+      await expect(link).toHaveText(words("el").ds.requestSamples);
+      await link.click();
+      await expect.poll(() => site.path(page.url())).toBe(`${key}#enquiry`);
+      if (site.isOracle) {
+        // The Node site's form: samples chosen, the pair attached as a choice, at the address a saved selection has.
+        await expect(page.locator('#enquiry input[name="type"][value="samples"]')).toBeChecked();
+        await expect(page.locator("#enquiry .ad-chip--context").filter({ hasText: attached.label })).toHaveCount(1);
+        const items = await page.locator('#enquiry input[name="item"]').evaluateAll((inputs) => inputs.map((input) => JSON.parse(input.value)));
+        expect(items).toContainEqual({ kind: "choice", href: attached.href });
+      } else {
+        expect(await page.evaluate(() => window.__afdPrefills)).toEqual([{ type: "samples", context: [attached], focus: true }]);
+      }
+    });
+  }
+
+  test("a pair struck through is never attached to the samples request (theme only)", async ({ page, site }) => {
+    test.skip(site.isOracle, "no record has a surface that offers none of its colours, so the Node site cannot be brought there");
+    // The reference page with its second surface offering none of the colours: choosing it keeps the colour, struck.
+    await page.route(/\/collections\/ceramica-sant-agostino-lunaris\/$/u, async (route) => {
+      const response = await route.fetch();
+      const html = (await response.text()).replace(/(<script type="application\/json" id="afoideli-islands">)([\s\S]*?)(<\/script>)/u, (all, open, json, close) => {
+        const islands = JSON.parse(json);
+        for (const option of islands.TileColours[0].slabs.kry) option.status = "unavailable";
+        return `${open}${JSON.stringify(islands).replace(/[<>&]/gu, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`)}${close}`;
+      });
+      await route.fulfill({ response, body: html });
+    });
+    await page.setViewportSize(WIDE);
+    await open(page, site, "/collections/ceramica-sant-agostino-lunaris");
+    await page.evaluate(() => {
+      window.__afdPrefills = [];
+      window.AFD.enquiry = { prefill: (request) => window.__afdPrefills.push(JSON.parse(JSON.stringify(request))) };
+    });
+    const band = page.locator("main .fb-tile-colours");
+    await band.locator(".fb-tile-colours__detail [role=radio]").nth(1).click();
+    await expect(band.locator(".fb-tile-slabs--choose [role=radio].ad-swatch--unavailable")).toHaveCount(4);
+    await expect(band.locator(".fb-tile-slabs--choose [role=radio]").first()).toHaveAttribute("aria-checked", "true");
+    await band.locator(".fb-actions > a").click();
+    expect(await page.evaluate(() => window.__afdPrefills)).toEqual([{ type: "samples", context: [], focus: true }]);
+  });
+
+  test("without the enquiry form's script, «Ζητήστε δείγματα» is a plain link to the form", async ({ page, site }) => {
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.setViewportSize(WIDE);
+    await open(page, site, "/collections/ceramica-sant-agostino-lunaris");
+    if (!site.isOracle) await page.evaluate(() => delete window.AFD.enquiry);
+    await page.locator("main .fb-tile-colours .fb-actions > a").click();
+    await expect.poll(() => site.path(page.url())).toBe("/collections/ceramica-sant-agostino-lunaris#enquiry");
+    expect(errors).toEqual([]);
+  });
 });

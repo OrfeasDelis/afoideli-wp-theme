@@ -6,8 +6,9 @@
 // the page index as each section crosses the band and after a followed link; the range band's tabs after a click, the
 // arrows, End, Home and Tab; the row of photographs stepped to either end, as a grid and back, under reduced motion, on a
 // row that fits and across a resize; the row of colour charts stepped below 1051px and across it; the rest of the
-// finishes opened and closed; the products' native «Εμφάνιση όλων» opened. The pages stand for the kinds listed in
-// collection.spec.mjs.
+// finishes opened and closed; the products' native «Εμφάνιση όλων» opened; the colours band through its surfaces and
+// colours, by clicks and keys, struck-through slabs, the saved pair and the samples request. The pages stand for the
+// kinds listed in collection.spec.mjs.
 import { both, expect, test } from "./fixtures.mjs";
 import { differences, snapshot } from "./tree.mjs";
 
@@ -93,6 +94,12 @@ for (const [lang, prefix] of LANGS) {
     "/collections/antonio-lupi-collage",
     "/collections/ceramica-cielo-itaca",
     "/collections/zucchetti-octo-x",
+    "/collections/florim-araldica",
+    "/collections/florim-marble",
+    "/collections/florim-buildtech20",
+    "/collections/florim-i-filati",
+    "/collections/florim-euridice",
+    "/collections/mutina-faces-figures",
   ]) {
     test(`${lang}: ${key} once the scripts run, wide and phone`, async ({ browser, oracleOrigin, devOrigin }) => {
       for (const [name, viewport] of [
@@ -430,3 +437,94 @@ test("the products' «Εμφάνιση όλων» opened in place", async ({ bro
   });
   expectSame(shots);
 });
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The colours band.
+
+for (const [lang, prefix, key, viewport] of [
+  ["el", "", "/collections/ceramica-sant-agostino-lunaris", WIDE],
+  ["en", "/en", "/collections/ceramica-sant-agostino-lunaris", PHONE],
+  ["el", "", "/collections/florim-araldica", WIDE],
+  ["el", "", "/collections/florim-marble", WIDE],
+  ["el", "", "/collections/florim-buildtech20", PHONE],
+  ["en", "/en", "/collections/florim-i-filati", WIDE],
+  ["el", "", "/collections/mutina-faces-figures", WIDE],
+]) {
+  test(`${lang}, ${viewport.width}px: ${key}: the colours band through its surfaces and colours, by clicks and keys`, async ({ browser, oracleOrigin, devOrigin }) => {
+    test.setTimeout(240_000);
+    const shots = await both(
+      browser,
+      { oracleOrigin, devOrigin },
+      async (page, site) => {
+        await open(page, site, `${prefix}${key}`);
+        const band = page.locator("main .fb-tile-colours");
+        const slabs = band.locator(".fb-tile-slabs--choose [role=radio]");
+        const surfaces = band.locator(".fb-tile-colours__detail [role=radio]");
+        const parts = ["main #range"];
+        const states = {};
+        const count = await surfaces.count();
+        for (let index = 0; index < count; index += 1) {
+          if (index > 0) {
+            await surfaces.nth(index).click();
+            states[`surface ${index}`] = await snapshot(page, parts);
+          }
+          // A struck-through slab, clicked: nothing changes.
+          const struck = band.locator(".fb-tile-slabs--choose [role=radio].ad-swatch--unavailable");
+          if ((await struck.count()) > 0) {
+            await struck.first().click({ force: true });
+            states[`surface ${index}, a struck-through slab`] = await snapshot(page, parts);
+          }
+          await band.locator(".fb-tile-slabs--choose [role=radio]:not(.ad-swatch--unavailable)").last().click();
+          states[`surface ${index}, the last colour`] = await snapshot(page, parts);
+          await page.keyboard.press("ArrowRight");
+          states[`surface ${index}, ArrowRight`] = await snapshot(page, parts);
+          await page.keyboard.press("End");
+          await page.keyboard.press("ArrowLeft");
+          states[`surface ${index}, End and ArrowLeft`] = await snapshot(page, parts);
+        }
+        if (count > 1) {
+          await surfaces.nth(count - 1).focus();
+          await page.keyboard.press("ArrowRight");
+          states["the first surface by the arrow"] = await snapshot(page, parts);
+          await page.keyboard.press("End");
+          states["the last surface by End"] = await snapshot(page, parts);
+        }
+        expect(await slabs.count()).toBeGreaterThan(0);
+        return states;
+      },
+      { viewport },
+    );
+    expectAllSame(shots);
+  });
+}
+
+for (const [lang, prefix] of LANGS) {
+  test(`${lang}: the colours band's saved pair, another pair, and the samples request`, async ({ browser, oracleOrigin, devOrigin }) => {
+    const shots = await both(
+      browser,
+      { oracleOrigin, devOrigin },
+      async (page, site) => {
+        await open(page, site, `${prefix}/collections/ceramica-sant-agostino-lunaris`);
+        const band = page.locator("main .fb-tile-colours");
+        const parts = ["main #range", "header"];
+        await band.locator(".fb-tile-colours__detail [role=radio]").nth(2).click();
+        await band.locator(".fb-tile-slabs--choose [role=radio]").nth(1).click();
+        await band.locator(".fb-actions > button").click();
+        await expect(band.locator(".fb-actions > button")).toHaveAttribute("aria-pressed", "true");
+        const saved = await snapshot(page, parts);
+        await band.locator(".fb-tile-slabs--choose [role=radio]").nth(3).click();
+        await expect(band.locator(".fb-actions > button")).toHaveAttribute("aria-pressed", "false");
+        const other = await snapshot(page, parts);
+        await band.locator(".fb-actions > a").click();
+        await expect.poll(() => site.path(page.url())).toMatch(/#enquiry$/u);
+        // Where focus goes next is the enquiry form's (its prefill moves it into the form, enquiry-form.js on the theme,
+        // not loaded here): the band is compared, not the focus.
+        const samples = await snapshot(page, ["main #range"]);
+        delete samples.state.focus;
+        return { saved, other, samples };
+      },
+      { reducedMotion: "reduce" },
+    );
+    expectAllSame(shots);
+  });
+}

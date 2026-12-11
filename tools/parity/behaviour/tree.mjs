@@ -3,7 +3,8 @@
 // each distinct generated id becomes a token numbered by where it first appears, so two trees are equal when they use
 // their ids in the same pattern), src/srcset/sizes on <img>, a trailing slash and the origin in href and action, island
 // marks (data-afd, data-afd-i) and slots (<template data-afd-slot>); and, as SPEC 9 ignores them, the Server Action's
-// `$ACTION…` inputs, which the exporter leaves out of the pack, and the value of the enquiry form's `token`. Kept and compared: every other attribute (`style`
+// `$ACTION…` inputs, which the exporter leaves out of the pack, the value of the enquiry form's `token` and its mark
+// `data-afd-form`. Kept and compared: every other attribute (`style`
 // in its browser's canonical form), each text run (adjacent text nodes joined, comments dropped), an input's current
 // value (":value") and the element that has focus (":focus").
 
@@ -38,6 +39,8 @@ export function serialiseInPage(selectors) {
     for (const attribute of Array.from(node.attributes)) {
       const name = attribute.name;
       if (name === "data-afd" || name === "data-afd-i") continue;
+      // The exporter's mark on the enquiry form (SPEC 3.1), which SPEC 9 ignores as it ignores island marks.
+      if (tag === "form" && name === "data-afd-form") continue;
       if (tag === "img" && (name === "src" || name === "srcset" || name === "sizes")) continue;
       let value = attribute.value;
       // The enquiry form's token is the Node server's signature of one request; the pack keeps the input, empty (SPEC 9).

@@ -845,6 +845,29 @@ section("Review 4: an origin from the request's own Host counts only when that h
   check("the site's own host, in capitals, and its https origin: read (here invalid)", https.json?.outcome === "invalid", https.text);
 }
 
+section("Review 5: the early refusal of a large body sees the route and the method as WordPress does");
+{
+  const big = `message=${"a".repeat(300000)}`;
+  const base = { Origin: ORIGIN, "Content-Type": "application/x-www-form-urlencoded" };
+  // The early answer is written by the theme alone: none of the REST server's headers (Allow, Link).
+  const early = (answer) => answer.status === 413 && answer.json?.outcome === "refused" && answer.headers.allow === undefined && answer.headers.link === undefined && answer.headers["x-robots-tag"] === "noindex";
+  const sendPath = new URL(SEND).pathname;
+  for (const [name, route, method, headers] of [
+    ["the route as written", sendPath, "POST", {}],
+    ["the route in other letter case (/AFOIDELI/v1/Enquiry)", sendPath.replace("afoideli/v1/enquiry", "AFOIDELI/v1/Enquiry"), "POST", {}],
+    ["the route with a trailing slash", `${sendPath}/`, "POST", {}],
+    ["a GET with X-HTTP-Method-Override: POST", sendPath, "GET", { "X-HTTP-Method-Override": "POST" }],
+    ["a GET with ?_method=POST", `${sendPath}?_method=POST`, "GET", {}],
+  ]) {
+    const answer = await raw(`${wp.url}${route}`, { method, headers: { ...base, ...headers, "X-Forwarded-For": nextAddress() }, body: big });
+    check(`300 KB, ${name}: refused early, 413`, early(answer), `${answer.status} allow=${answer.headers.allow} ${answer.text.slice(0, 60)}`);
+  }
+  const small = await raw(`${wp.url}${sendPath.replace("afoideli/v1/enquiry", "AFOIDELI/v1/Enquiry")}`, { method: "POST", headers: { ...base, "X-Forwarded-For": nextAddress() }, body: "a=b" });
+  check("a small body on the upper-case route still reaches the route (refused there)", small.status === 200 && small.json?.outcome === "refused", small.text);
+  const plainGet = await raw(`${wp.url}${sendPath}`, { headers: { "X-Forwarded-For": nextAddress() } });
+  check("a plain GET to the send route is still no route (404), not refused early", plainGet.status === 404, String(plainGet.status));
+}
+
 // ---------- without scripts ----------
 section("The form posted without scripts: never sent, never silently");
 {

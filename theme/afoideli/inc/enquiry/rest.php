@@ -6,7 +6,8 @@
  *   - POST afoideli/v1/enquiry: the form's data, as application/x-www-form-urlencoded, every field in the form's order;
  *     the answer is the site's result (lib/mail/result.ts) as JSON, inc/enquiry/handler.php.
  * Both are public (permission_callback open): the checks are the enquiry's own, and every byte is taken as hostile.
- * Before the handler reads a field: the body's size (256 KB at most, the Node site's limit for its action), the content
+ * Before the handler reads a field: the body's size (256 KB at most, the Node site's limit for its action, refused early
+ * at rest_api_init too, which saves WordPress's REST server a second read but not PHP's own), the content
  * type, that the request comes from the site's own pages (its Origin, and Sec-Fetch-Site where the browser sends it),
  * and that its address names no parameter the form never sends. A refusal says only that the request was refused. A
  * WordPress nonce would protect nothing here: every visitor who is not logged in shares one, so none is used.
@@ -24,18 +25,33 @@ const AFOIDELI_ENQUIRY_NAMESPACE = 'afoideli/v1';
 const AFOIDELI_ENQUIRY_MAX_BODY = 262144;
 
 /**
- * Refuses a send whose body is larger than the route reads, or whose size is not stated, before WordPress's REST server
- * copies the body into memory (it does so before any route's callback runs). PHP itself has read the body by then, up
- * to its post_max_size: the web server's own limit is what keeps a larger one out.
+ * Refuses a send whose body is larger than the route reads, or whose size is not stated, at rest_api_init: before
+ * WordPress's REST server reads the body again into its request and dispatches it. That saves little: PHP has already
+ * read the whole body (and parsed a urlencoded one into $_POST), up to its post_max_size, before any WordPress code
+ * runs, so the web server's own limit is what keeps a large body out. The route and the method are read as WordPress's
+ * REST server reads them: the route without regard to case, the method from ?_method= or X-HTTP-Method-Override when
+ * either is given. The route's own callback checks the size again.
  */
 function afoideli_enquiry_early_size() {
-	if ( ! defined( 'REST_REQUEST' ) || ! REST_REQUEST || ! isset( $GLOBALS['wp']->query_vars['rest_route'] ) || 'POST' !== afoideli_request_method() ) {
+	if ( ! defined( 'REST_REQUEST' ) || ! REST_REQUEST || ! isset( $GLOBALS['wp']->query_vars['rest_route'] ) ) {
 		return;
 	}
-	if ( '/' . AFOIDELI_ENQUIRY_NAMESPACE . '/enquiry' !== untrailingslashit( (string) $GLOBALS['wp']->query_vars['rest_route'] ) ) {
+	$route = untrailingslashit( (string) $GLOBALS['wp']->query_vars['rest_route'] );
+	if ( 1 !== preg_match( '@^/' . preg_quote( AFOIDELI_ENQUIRY_NAMESPACE, '@' ) . '/enquiry$@i', $route ) ) {
 		return;
 	}
-	$length = isset( $_SERVER['CONTENT_LENGTH'] ) ? (string) $_SERVER['CONTENT_LENGTH'] : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- compared, never printed.
+	// phpcs:disable WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput -- compared, never printed.
+	$method = afoideli_request_method();
+	if ( isset( $_GET['_method'] ) ) {
+		$method = strtoupper( (string) $_GET['_method'] );
+	} elseif ( isset( $_SERVER['HTTP_X_HTTP_METHOD_OVERRIDE'] ) ) {
+		$method = strtoupper( (string) $_SERVER['HTTP_X_HTTP_METHOD_OVERRIDE'] );
+	}
+	$length = isset( $_SERVER['CONTENT_LENGTH'] ) ? (string) $_SERVER['CONTENT_LENGTH'] : '';
+	// phpcs:enable WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput
+	if ( 'POST' !== $method ) {
+		return;
+	}
 	if ( 1 !== preg_match( '/^[0-9]{1,9}\z/', $length ) || (int) $length > AFOIDELI_ENQUIRY_MAX_BODY ) {
 		// Written here, not with wp_send_json(), which WordPress reserves for answers outside the REST API.
 		status_header( 413 );

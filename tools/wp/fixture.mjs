@@ -139,6 +139,8 @@ function bodyOf(html, media) {
       return mapped === null ? whole : ` ${name}="${mapped}"`;
     });
   });
+  // The footer's language links: "this page in that language" (SPEC.md, section 3.1).
+  body = body.replace(/<a\b[^>]*\shreflang="([a-z]{2,3})"[^>]*>/gi, (tag, lang) => tag.replace(/\shref="[^"]*"/i, ` href="%%ALT:${lang.toLowerCase()}%%"`));
   const start = body.search(/<main\b/i);
   const end = body.lastIndexOf("</main>") + "</main>".length;
   return { pre: body.slice(0, start), main: body.slice(start, end), post: body.slice(end) };
@@ -195,7 +197,8 @@ for (const lang of LANGS) {
     sheets ??= sheetsOf(html);
     const version = html.match(/search\/index\/([0-9a-f]{8,})/);
     if (version !== null) searchVersions[lang] = version[1];
-    records[lang].push({ key, lang, status: 200, head: headOf(html, media), css: ["a"], ...bodyOf(html, media), islands: {} });
+    // Islands are {} but on Home, which carries one name, so that the scripts map's islands can be tested.
+    records[lang].push({ key, lang, status: 200, head: headOf(html, media), css: ["a"], ...bodyOf(html, media), islands: key === "/" ? { Hero: [{}] } : {} });
   }
   // The frame for WordPress's own pages: a neutral page's pre and post (the Credits page's), and its opening <main>.
   const credits = records[lang].find((record) => record.key === "/credits");

@@ -82,7 +82,7 @@ A **page record**:
 ### 3.1 What the exporter guarantees about HTML in `pre`, `main`, `post`
 
 1. No `<script>`, no comments, no Next.js or React leftovers that only its runtime reads (the leading hidden boundary `<div hidden>`, `$ACTION…` inputs, `nonce`).
-2. Every internal link and form action is a token: `%%URL:<site path>%%` followed by the original `?query` and `#hash`, e.g. `href="%%URL:/en/contact%%?type=samples#enquiry"`. Links to other sites, `mailto:`, `tel:` and bare `#hash` are untouched.
+2. Every internal link and form action is a token: `%%URL:<site path>%%` followed by the original `?query` and `#hash`, e.g. `href="%%URL:/en/contact%%?type=samples#enquiry"`. The footer's language links («EL», «EN») are `%%ALT:<lang>%%`, "this page in language <lang>" (section 7), in every record, `/__frame` and `/__not-found` included. Links to other sites, `mailto:`, `tel:` and bare `#hash` are untouched.
 3. Every picture address is direct, with no optimizer in between:
    - a record's picture: `%%MEDIA%%/media/…` (the picture store);
    - a file of the site's `public/` folder: `%%THEME%%/assets/img/…` (same sub-path);
@@ -91,7 +91,7 @@ A **page record**:
 4. Islands (section 4) are marked with `data-afd` and `data-afd-i`.
 5. Otherwise the markup is byte for byte what the oracle sends: same elements, order, classes, attributes, text. Ids React generates stay.
 
-Tokens are the only non-HTML in a fragment. The theme replaces them when it prints: `%%URL:…%%` by `afoideli_url()`, `%%THEME%%` by the theme's address, `%%MEDIA%%` by the picture store's address.
+Tokens are the only non-HTML in a fragment. The theme replaces them when it prints: `%%URL:…%%` by `afoideli_url()`, `%%ALT:<lang>%%` by the current page's address in that language (section 7), `%%THEME%%` by the theme's address, `%%MEDIA%%` by the picture store's address.
 
 ## 4. Islands: the data interactive components need
 
@@ -146,6 +146,8 @@ Data for the scripts, printed before `wp_footer()`:
 
 `afoideli_url('/en/collections/x?y=1#z')` is `<home>/en/collections/x/?y=1#z` when the permalink structure ends in `/` (WordPress's default and the live site's), `<home>/en/collections/x?y=1#z` otherwise. `/` is `<home>/`, `/en` is `<home>/en/`. `<home>` is the site's home address without WPML's language folder.
 
+`%%ALT:<lang>%%` is, on a pack page, `afoideli_url()` of the record's `head.alternates[<lang>]`; on WordPress's own pages, on the Not found page and when the record has no such alternate, the language's home (`afoideli_url('/')` for `el`, `afoideli_url('/en')` for `en`). The result passes through the filter `afoideli_alt_url` (`$url`, `$lang`, the record or null), so that a multilingual plugin can give a WordPress page's own translation.
+
 ## 8. Scripts
 
 - Classic scripts, `defer`, no framework, no dependencies, ES2020. One global, `window.AFD`.
@@ -153,6 +155,7 @@ Data for the scripts, printed before `wp_footer()`:
 - A script changes nothing a visitor sees until they act. With scripts off, every page still reads and every link works.
 - Behaviour, markup, classes, ARIA attributes, focus handling and wording are the Node site's. Where React builds markup only when something opens (the menu panel, search results), the script builds the same markup.
 - `core.js` loads on every page (frame: header, menu, search, saved list, toast, breadcrumb). Page families load their own file only where a record has the islands for it.
+- Which files load is data: `assets/js/scripts.json`, written with the scripts (or else a `scripts` member of the manifest, in the same shape): `{ "core": ["gen/search.js", …, "core.js"], "islands": { "<Name>": ["<file>.js"] }, "keys": { "<key>": ["<file>.js"] } }`, paths relative to `assets/js/`. The theme loads `core` on every page of the theme (pack pages and WordPress's own), then the files of each island the record holds and of its key, each once, in the listed order, deferred; a listed file that does not exist is skipped. Without a map: `gen/*.js` in name order, then `core.js`.
 
 ## 9. Checks
 

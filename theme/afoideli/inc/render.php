@@ -96,10 +96,39 @@ function afoideli_url( $site_path ) {
 	return afoideli_home() . afoideli_url_path( $site_path ) . $query . $hash;
 }
 
+/** The tokens of a fragment (SPEC.md, section 3.1), as one pattern: groups 1 (a URL's site path) and 2 (an ALT's language). */
+const AFOIDELI_TOKENS = '/%%(?:URL:([^"\'<>\s]*?)|ALT:([a-z]{2,3})|THEME|MEDIA)%%/';
+
+/**
+ * The address of the current page in another language, for the token %%ALT:<lang>%% (the footer's language links;
+ * SPEC.md, section 7): on a pack page, the record's alternate in that language; on WordPress's own pages, on the Not
+ * found page and when the record has no such alternate, the language's home. The filter afoideli_alt_url lets a
+ * multilingual plugin give a WordPress page's own translation.
+ *
+ * @param string $lang A language code ("el", "en").
+ * @return string The address, not escaped.
+ */
+function afoideli_alternate_url( $lang ) {
+	$record = 'pack' === afoideli_page_kind() ? afoideli_page() : null;
+	$home   = afoideli_url( 'en' === $lang ? '/en' : '/' );
+	$path   = null !== $record && isset( $record['head']['alternates'][ $lang ] ) ? $record['head']['alternates'][ $lang ] : null;
+	$url    = is_string( $path ) && '' !== $path ? afoideli_url( $path ) : $home;
+	/**
+	 * Filters the address of the current page in another language (the footer's language links, %%ALT:<lang>%%).
+	 *
+	 * @param string     $url    The record's alternate, or the language's home.
+	 * @param string     $lang   The language.
+	 * @param array|null $record The pack page's record; null on WordPress's own pages and on the Not found page.
+	 */
+	$url = apply_filters( 'afoideli_alt_url', $url, $lang, $record );
+	return is_string( $url ) && '' !== $url ? $url : $home;
+}
+
 /**
  * Replaces the tokens of a fragment in one pass (SPEC.md, section 3.1): %%URL:<site path>%% by the site path's
- * address (the query and hash that follow the token stay as they are), %%THEME%% by the theme's address and %%MEDIA%%
- * by the picture store's. Fragments are the pack's own templates and are printed only through this function.
+ * address (the query and hash that follow the token stay as they are), %%ALT:<lang>%% by the current page's address
+ * in that language, %%THEME%% by the theme's address and %%MEDIA%% by the picture store's. Fragments are the pack's
+ * own templates and are printed only through this function.
  *
  * @param string $html A fragment.
  * @return string HTML ready to print.
@@ -120,14 +149,21 @@ function afoideli_render( $html ) {
 		$home  = esc_url( afoideli_home() );
 	}
 	$paths = array();
+	$alts  = array();
 	return (string) preg_replace_callback(
-		'/%%(?:URL:([^"\'<>\s]*?)|THEME|MEDIA)%%/',
-		static function ( $match ) use ( $theme, $media, $home, &$paths ) {
+		AFOIDELI_TOKENS,
+		static function ( $match ) use ( $theme, $media, $home, &$paths, &$alts ) {
 			if ( '%%THEME%%' === $match[0] ) {
 				return $theme;
 			}
 			if ( '%%MEDIA%%' === $match[0] ) {
 				return $media;
+			}
+			if ( isset( $match[2] ) && '' !== $match[2] ) {
+				if ( ! isset( $alts[ $match[2] ] ) ) {
+					$alts[ $match[2] ] = esc_url( afoideli_alternate_url( $match[2] ) );
+				}
+				return $alts[ $match[2] ];
 			}
 			if ( ! isset( $paths[ $match[1] ] ) ) {
 				$paths[ $match[1] ] = $home . esc_attr( afoideli_url_path( $match[1] ) );
@@ -152,13 +188,16 @@ function afoideli_head_value( $value ) {
 	$value = (string) $value;
 	if ( str_contains( $value, '%%' ) ) {
 		$value = (string) preg_replace_callback(
-			'/%%(?:URL:([^"\'<>\s]*?)|THEME|MEDIA)%%/',
+			AFOIDELI_TOKENS,
 			static function ( $match ) {
 				if ( '%%THEME%%' === $match[0] ) {
 					return get_template_directory_uri();
 				}
 				if ( '%%MEDIA%%' === $match[0] ) {
 					return afoideli_media_base();
+				}
+				if ( isset( $match[2] ) && '' !== $match[2] ) {
+					return afoideli_alternate_url( $match[2] );
 				}
 				return afoideli_home() . afoideli_url_path( $match[1] );
 			},

@@ -1,9 +1,10 @@
 <?php
 /**
  * Stylesheets and scripts (SPEC.md, sections 5, 6 and 8): the stylesheets the pack generated, in the record's order;
- * the theme's own sheet for WordPress's content on WordPress's pages; and the scripts of assets/js (generated logic
- * first, then core.js), deferred, only when those files exist. Every address carries the pack's commit and the file's
- * time, so that neither browsers nor page caches keep a file older than the theme installed.
+ * the theme's own sheet for WordPress's content on WordPress's pages; and the scripts of assets/js as the scripts map
+ * lists them (assets/js/scripts.json, or the manifest's "scripts"; without one, generated logic first, then core.js),
+ * deferred, only when those files exist. Every address carries the pack's commit and the file's time, so that neither
+ * browsers nor page caches keep a file older than the theme installed.
  *
  * @package afoideli
  */
@@ -21,6 +22,76 @@ function afoideli_asset_version( $file ) {
 	$time = is_file( $path ) ? filemtime( $path ) : false;
 	$base = afoideli_version();
 	return ( '' === $base ? 'x' : $base ) . '-' . ( false === $time ? '0' : base_convert( (string) $time, 10, 36 ) );
+}
+
+/**
+ * The scripts map (SPEC.md, section 8): assets/js/scripts.json, written with the scripts, or else the manifest's
+ * "scripts". { "core": [files], "islands": { "<Name>": [files] }, "keys": { "<key>": [files] } }, files relative to
+ * assets/js. Null when there is neither.
+ *
+ * @return array|null [ core, islands, keys ]
+ */
+function afoideli_scripts_map() {
+	static $map = false;
+	if ( false !== $map ) {
+		return $map;
+	}
+	$map  = null;
+	$file = get_template_directory() . '/assets/js/scripts.json';
+	// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- a local file of the theme.
+	$data = is_file( $file ) ? afoideli_json_decode( file_get_contents( $file ), true ) : null;
+	if ( ! is_array( $data ) ) {
+		$data = afoideli_manifest_value( 'scripts', null );
+	}
+	if ( ! is_array( $data ) ) {
+		return null;
+	}
+	$files = static function ( $list ) {
+		return is_array( $list ) ? array_values( array_filter( $list, 'is_string' ) ) : array();
+	};
+	$map = array(
+		'core'    => isset( $data['core'] ) ? $files( $data['core'] ) : array(),
+		'islands' => isset( $data['islands'] ) && is_array( $data['islands'] ) ? array_map( $files, $data['islands'] ) : array(),
+		'keys'    => isset( $data['keys'] ) && is_array( $data['keys'] ) ? array_map( $files, $data['keys'] ) : array(),
+	);
+	return $map;
+}
+
+/**
+ * The script files of the current page, relative to assets/js, in order and once each: with a scripts map, its core
+ * files, then the files of each island the record holds and of the record's key, in the map's order; without one,
+ * assets/js/gen/*.js in name order, then core.js. Files that do not exist are skipped when they are enqueued.
+ *
+ * @param array|null $record The pack page's record, or the frame's on WordPress's own pages.
+ * @return string[]
+ */
+function afoideli_script_files( $record ) {
+	$map = afoideli_scripts_map();
+	if ( null === $map ) {
+		$dir   = get_template_directory() . '/assets/js/';
+		$found = glob( $dir . 'gen/*.js' );
+		$found = is_array( $found ) ? $found : array();
+		sort( $found, SORT_STRING );
+		$files = array_map(
+			static function ( $path ) use ( $dir ) {
+				return substr( $path, strlen( $dir ) );
+			},
+			$found
+		);
+		$files[] = 'core.js';
+		return $files;
+	}
+	$files   = $map['core'];
+	$islands = null !== $record && isset( $record['islands'] ) && $record['islands'] instanceof \stdClass ? array_keys( get_object_vars( $record['islands'] ) ) : array();
+	foreach ( $map['islands'] as $name => $list ) {
+		if ( in_array( (string) $name, $islands, true ) ) {
+			$files = array_merge( $files, $list );
+		}
+	}
+	if ( null !== $record && isset( $map['keys'][ $record['key'] ] ) ) {
+		$files = array_merge( $files, $map['keys'][ $record['key'] ] );
+	}
+	return array_values( array_unique( $files ) );
 }
 
 /**
@@ -65,24 +136,25 @@ function afoideli_enqueue() {
 		wp_enqueue_style( 'afoideli-admin-bar', $uri . '/assets/css/admin-bar.css', array_merge( array( 'admin-bar' ), $handles ), afoideli_asset_version( 'assets/css/admin-bar.css' ) );
 	}
 
-	// Generated logic first (window.AFD.lib), in name order, then the frame's behaviour; all deferred, so they run in
-	// this order once the page, the JSON blocks included, is parsed.
-	$scripts = glob( $dir . '/assets/js/gen/*.js' );
-	$scripts = is_array( $scripts ) ? $scripts : array();
-	sort( $scripts, SORT_STRING );
-	if ( is_file( $dir . '/assets/js/core.js' ) ) {
-		$scripts[] = $dir . '/assets/js/core.js';
-	}
+	// The scripts, all deferred so that they run in this order once the page, the JSON blocks included, is parsed: the
+	// scripts map's core files on every page, then those of the islands the record holds and of its key; without a
+	// map, the generated logic (window.AFD.lib) in name order, then core.js.
 	$deps = array();
-	foreach ( $scripts as $path ) {
-		$file   = substr( $path, strlen( $dir ) + 1 );
-		$name   = basename( $file, '.js' );
-		$handle = str_starts_with( $file, 'assets/js/gen/' ) ? 'afoideli-gen-' . sanitize_key( $name ) : 'afoideli-' . sanitize_key( $name );
+	foreach ( afoideli_script_files( $record ) as $file ) {
+		$path = afoideli_theme_file( $file, 'assets/js' );
+		if ( null === $path || ! str_ends_with( $path, '.js' ) || ! is_file( $dir . '/' . $path ) ) {
+			continue;
+		}
+		$name   = substr( $path, strlen( 'assets/js/' ), -3 );
+		$handle = 'afoideli-' . sanitize_key( str_replace( '/', '-', $name ) );
+		if ( wp_script_is( $handle, 'enqueued' ) ) {
+			continue;
+		}
 		wp_enqueue_script(
 			$handle,
-			$uri . '/' . $file,
+			$uri . '/' . $path,
 			$deps,
-			afoideli_asset_version( $file ),
+			afoideli_asset_version( $path ),
 			array(
 				'strategy'  => 'defer',
 				'in_footer' => false,

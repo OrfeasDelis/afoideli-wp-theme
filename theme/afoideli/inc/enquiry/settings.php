@@ -100,7 +100,7 @@ function afoideli_enquiry_admin_notice() {
 			esc_html_e( 'The uploads folder is not on this server, so the forms cannot keep the lock that lets them take one enquiry at a time. Set WP_TEMP_DIR in wp-config.php to a folder on this server that only WordPress can read.', 'afoideli' );
 		} else {
 			/* translators: %s: a folder on the server. */
-			echo esc_html( sprintf( __( 'The forms keep a lock, which lets them take one enquiry at a time, in %s, and that folder cannot be used: it is a link, other users of the server can read it, it belongs to another user, or it cannot be made. Delete it so that the site makes it again, or set WP_TEMP_DIR in wp-config.php to a folder on this server that only WordPress can read.', 'afoideli' ), $lock ) );
+			echo esc_html( sprintf( __( 'The forms keep a lock, which lets them take one enquiry at a time, in %s, and that folder cannot be used: it or its file is a link, belongs to another user of the server, is not a folder or file, or cannot be made or closed to other users. Delete it so that the site makes it again, or set WP_TEMP_DIR in wp-config.php to a folder on this server that only WordPress can read.', 'afoideli' ), $lock ) );
 		}
 		?>
 		<?php esc_html_e( 'Until it is corrected, the site\'s forms tell visitors that the site is busy and give them the showrooms\' phones.', 'afoideli' ); ?></p>

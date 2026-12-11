@@ -15,8 +15,11 @@
  * that parallel requests on one server cannot pass a limit together or send twice with one token. The lock is an empty
  * file, `lock`, in a folder of the theme's own that only the site's user can enter: `afoideli-enquiry-<16 hex>` (the hex
  * a keyed hash, so that no other account can guess the name and make it first) under WP_TEMP_DIR when it is defined,
- * else under the uploads folder. The folder is made 0700 and the file 0600; a folder or file at that place that is a
- * link, that others may read, or that the site's user does not own is never used. The lock is taken without waiting
+ * else under the uploads folder. The folder is made 0700 and the file 0600. What keeps other accounts out is who owns
+ * them: a folder or file at that place that is a link, of the wrong type or not owned by the site's user is never used,
+ * while one that is the site's own but was opened up (a host's "fix permissions", a security plugin's hardening, a
+ * restore, which set 755/644) is put back to 0700/0600 and used; one whose mode cannot be put back is not used. The
+ * lock is taken without waiting
  * (LOCK_NB), again and again for 2.5 s at most; a request that cannot have it, or whose lock cannot be made, is answered
  * busy, as when the site's window is full: no step ever runs without the lock, and no request waits longer.
  *
@@ -123,8 +126,34 @@ function afoideli_enquiry_euid( $base ) {
 }
 
 /**
- * Whether a path is the site's own and private: a folder (or a regular file), not a link, owned by the user PHP runs as,
- * that no other user may read, write or enter. On Windows, where the mode and the owner say nothing, only the first two.
+ * Whether a path is the site's own: a folder (or a regular file), not a link, owned by the user PHP runs as. On Windows,
+ * where the owner says nothing, only the type.
+ *
+ * @param string $path      The path.
+ * @param bool   $directory Whether a folder is expected.
+ * @param string $base      The base folder, for afoideli_enquiry_euid().
+ * @return array|null The path's lstat() when it is the site's own, else null.
+ */
+function afoideli_enquiry_owned( $path, $directory, $base ) {
+	clearstatcache( true, $path );
+	$stat = @lstat( $path ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+	if ( false === $stat ) {
+		return null;
+	}
+	$type = $stat['mode'] & 0170000;
+	if ( ( $directory ? 0040000 : 0100000 ) !== $type ) {
+		return null;
+	}
+	if ( '\\' === DIRECTORY_SEPARATOR ) {
+		return $stat;
+	}
+	return afoideli_enquiry_euid( $base ) === $stat['uid'] ? $stat : null;
+}
+
+/**
+ * Whether a path is the site's own and private: owned (afoideli_enquiry_owned()) and open to no other user. A path that
+ * is the site's own but open to others is put back to 0700 (a folder) or 0600 (a file) first; ownership is what keeps
+ * other accounts out, a mode only something to put right. False when the chmod does not take.
  *
  * @param string $path      The path.
  * @param bool   $directory Whether a folder is expected.
@@ -132,19 +161,17 @@ function afoideli_enquiry_euid( $base ) {
  * @return bool
  */
 function afoideli_enquiry_private( $path, $directory, $base ) {
-	clearstatcache( true, $path );
-	$stat = @lstat( $path ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
-	if ( false === $stat ) {
+	$stat = afoideli_enquiry_owned( $path, $directory, $base );
+	if ( null === $stat ) {
 		return false;
 	}
-	$type = $stat['mode'] & 0170000;
-	if ( ( $directory ? 0040000 : 0100000 ) !== $type ) {
-		return false;
-	}
-	if ( '\\' === DIRECTORY_SEPARATOR ) {
+	if ( '\\' === DIRECTORY_SEPARATOR || 0 === ( $stat['mode'] & 0077 ) ) {
 		return true;
 	}
-	return 0 === ( $stat['mode'] & 0077 ) && afoideli_enquiry_euid( $base ) === $stat['uid'];
+	@chmod( $path, $directory ? 0700 : 0600 ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_system_operations_chmod
+	// Looked at again: still the same folder or file, still the site's, now closed.
+	$again = afoideli_enquiry_owned( $path, $directory, $base );
+	return null !== $again && $again['ino'] === $stat['ino'] && $again['dev'] === $stat['dev'] && 0 === ( $again['mode'] & 0077 );
 }
 
 /**
@@ -163,9 +190,11 @@ function afoideli_enquiry_lock_file() {
 		if ( $place['uploads'] && ! is_dir( $place['base'] ) ) {
 			wp_mkdir_p( $place['base'] );
 		}
-		if ( @mkdir( $folder, 0700 ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_system_operations_mkdir
-			@chmod( $folder, 0700 ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_system_operations_chmod
-		}
+		// Made private from the start (umask 077 for the moment it takes), so that a request arriving in between never
+		// sees it open; the process's own umask is given back at once.
+		$umask = umask( 077 );
+		@mkdir( $folder, 0700 ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_system_operations_mkdir
+		umask( $umask );
 	}
 	if ( ! afoideli_enquiry_private( $folder, true, $place['base'] ) ) {
 		return null;
@@ -173,9 +202,10 @@ function afoideli_enquiry_lock_file() {
 	// Inside a folder that only the site's user may enter, nothing can be put but by that user.
 	$file = $folder . '/lock';
 	if ( ! file_exists( $file ) && ! is_link( $file ) ) {
+		$umask  = umask( 077 );
 		$handle = @fopen( $file, 'x' ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_system_operations_fopen
+		umask( $umask );
 		if ( false !== $handle ) {
-			@chmod( $file, 0600 ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_system_operations_chmod
 			if ( afoideli_enquiry_private( $file, false, $place['base'] ) ) {
 				return $handle;
 			}
@@ -191,8 +221,9 @@ function afoideli_enquiry_lock_file() {
 }
 
 /**
- * Whether the lock can be kept, for the administrators' notice, without making anything: its folder, when it exists,
- * is the site's own and private, and so is its file; or the folder can still be made.
+ * Whether the lock can be kept, for the administrators' notice, without making or changing anything: its folder, when it
+ * exists, is the site's own, and so is its file; or the folder can still be made. A mode opened up is not a problem: the
+ * next send puts it back.
  *
  * @return string|null Null when it can; else the folder it cannot be kept in.
  */
@@ -207,7 +238,7 @@ function afoideli_enquiry_lock_problem() {
 		return ( $place['uploads'] && ! file_exists( $base ) ) || ( is_dir( $base ) && wp_is_writable( $base ) ) ? null : $folder;
 	}
 	$file = $folder . '/lock';
-	$ok   = afoideli_enquiry_private( $folder, true, $place['base'] ) && ( ( ! file_exists( $file ) && ! is_link( $file ) ) || afoideli_enquiry_private( $file, false, $place['base'] ) );
+	$ok   = null !== afoideli_enquiry_owned( $folder, true, $place['base'] ) && ( ( ! file_exists( $file ) && ! is_link( $file ) ) || null !== afoideli_enquiry_owned( $file, false, $place['base'] ) );
 	return $ok ? null : $folder;
 }
 

@@ -21,7 +21,7 @@ Every page of the Afoi Deli website (its Node build) is exported, in Greek and i
 
 The theme writes nothing to the database on its own: no options, no rewrite rules. The enquiry form keeps short-lived counters in transients (each gone within a day), and the "Enquiries go to" field is stored only when you save it. Switching to another theme returns the site as it was.
 
-On disk the enquiry form keeps one empty file, which lets it take one enquiry at a time: wp-content/uploads/afoideli-enquiry-<letters and digits>/lock (in the folder WP_TEMP_DIR names instead, when wp-config.php sets it). It holds nothing, only WordPress's own user can open it, and the folder can be deleted when the theme is no longer in use.
+On disk the enquiry form keeps one empty file, which lets it take one enquiry at a time: wp-content/uploads/afoideli-enquiry-<letters and digits>/lock (in the folder WP_TEMP_DIR names instead, when wp-config.php sets it). It holds nothing, only WordPress's own user can open it (a permissions reset to 755/644 is put back to 700/600 at the next enquiry), and the folder can be deleted when the theme is no longer in use.
 
 = Enquiries =
 

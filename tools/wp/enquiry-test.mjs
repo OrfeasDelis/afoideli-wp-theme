@@ -760,9 +760,8 @@ section("Review 2: the lock is the site's own, never waited for long, never skip
   const unusable = [
     ["WP_TEMP_DIR names a folder that does not exist", () => fs.writeFileSync(path.join(MU, "afd-enquiry-temp-1.php"), `<?php\ndefine( 'WP_TEMP_DIR', ${JSON.stringify(path.join(WORK_DIR, "no-such-folder"))} );\n`), () => fs.rmSync(path.join(MU, "afd-enquiry-temp-1.php"))],
     ["a link planted where the folder goes", () => { fs.mkdirSync(target, { recursive: true }); fs.renameSync(folder, aside); fs.symlinkSync(target, folder); }, () => { fs.rmSync(folder); fs.renameSync(aside, folder); }],
-    ["the folder open to other users (0755)", () => fs.chmodSync(folder, 0o755), () => fs.chmodSync(folder, 0o700)],
+    ["the folder another user's", () => fs.chownSync(folder, 65534, 65534), () => fs.chownSync(folder, process.getuid(), process.getgid())],
     ["the lock file another user's", () => fs.chownSync(file, 65534, 65534), () => fs.chownSync(file, process.getuid(), process.getgid())],
-    ["the lock file open to other users (0644)", () => fs.chmodSync(file, 0o644), () => fs.chmodSync(file, 0o600)],
     ["the lock file a link", () => { fs.renameSync(file, `${file}.aside`); fs.symlinkSync(path.join(target, "planted"), file); }, () => { fs.rmSync(file); fs.renameSync(`${file}.aside`, file); }],
     ["a plain file where the folder goes", () => { fs.renameSync(folder, aside); fs.writeFileSync(folder, ""); }, () => { fs.rmSync(folder); fs.renameSync(aside, folder); }],
   ];
@@ -784,6 +783,64 @@ section("Review 2: the lock is the site's own, never waited for long, never skip
   check("the link's target got nothing", !fs.existsSync(target) || fs.readdirSync(target).length === 0, fs.existsSync(target) ? fs.readdirSync(target).join(",") : "");
   fs.rmSync(target, { recursive: true, force: true });
   check("put back, the lock is usable again", lockState().problem === null);
+
+  // A permissions reset (a host's "fix permissions", a hardening plugin, a restore) opens the site's own folder and file:
+  // no notice, and the next send puts them back to 0700/0600 and goes.
+  const resets = [
+    ["the folder and the file reset to 755/644", () => { fs.chmodSync(folder, 0o755); fs.chmodSync(file, 0o644); }],
+    ["the folder reset to 777", () => fs.chmodSync(folder, 0o777)],
+    ["the file reset to 666", () => fs.chmodSync(file, 0o666)],
+  ];
+  for (const [index, [name, reset]] of resets.entries()) {
+    store("clear");
+    reset();
+    const problem = lockState().problem;
+    const stillOpen = modeOf(folder) !== 0o700 || modeOf(file) !== 0o600;
+    const answer = await send(form({ page: products[16 + (index % 2)], items: [{ kind: "page" }] }));
+    check(`${name}: no notice, the next send goes and puts them back to 700/600`, problem === null && stillOpen && answer.json?.outcome === "sent" && answer.mails.length === 1 && modeOf(folder) === 0o700 && modeOf(file) === 0o600, `${answer.json?.outcome}; notice: ${problem}; ${modeOf(folder).toString(8)} ${modeOf(file).toString(8)}`);
+  }
+  store("clear");
+  fs.chmodSync(folder, 0o755);
+  fs.chmodSync(file, 0o644);
+  {
+    const list = form({ page: products[16], items: [{ kind: "page" }] });
+    const beforeRound = mailFiles().length;
+    const answers = await Promise.all(Array.from({ length: 8 }, () => send(list)));
+    const outcomes = answers.map((answer) => answer.json?.outcome);
+    const mails = mailFiles().length - beforeRound;
+    check("reset to 755/644, eight sends of one token at once: one sent, seven expired, none busy, one email, modes back", outcomes.filter((outcome) => outcome === "sent").length === 1 && outcomes.filter((outcome) => outcome === "expired").length === 7 && mails === 1 && modeOf(folder) === 0o700 && modeOf(file) === 0o600, `${outcomes.join(",")}; ${mails} emails`);
+  }
+
+  // The first request makes the folder and the file private from the start: under umask 077, given back after, so a
+  // request in between never finds them open. Seen with strace, from a process whose own umask is 0.
+  fs.rmSync(folder, { recursive: true, force: true });
+  {
+    const trace = path.join(WORK_DIR, "review-lock-trace.txt");
+    const made = JSON.parse(execFileSync("strace", ["-f", "-qq", "-e", "trace=umask,mkdir,mkdirat,openat", "-o", trace, "php", STORE, wp.wpDir, "make-lock"], { encoding: "utf8" }).trim());
+    let mask = null;
+    const creations = [];
+    for (const line of fs.readFileSync(trace, "utf8").split("\n")) {
+      const set = line.match(/umask\((\d+)\)/);
+      if (set) mask = parseInt(set[1], 8);
+      if (line.includes(folder) && (/mkdir(at)?\(/.test(line) || /O_CREAT/.test(line))) creations.push({ what: /mkdir(at)?\(/.test(line) ? "folder" : "file", mask });
+    }
+    fs.rmSync(trace, { force: true });
+    check(
+      "made by a process with umask 0, the folder and the file are created under umask 077, the umask given back, modes 700/600",
+      creations.length === 2 && creations.every((creation) => creation.mask === 0o77) && made.made === true && made.umask === 0 && made.folder === "700" && made.file === "600",
+      `${JSON.stringify(creations)} ${JSON.stringify(made)}`,
+    );
+  }
+  for (let round = 1; round <= 5; round += 1) {
+    fs.rmSync(folder, { recursive: true, force: true });
+    store("clear");
+    const list = form({ page: products[17], items: [{ kind: "page" }] });
+    const beforeRound = mailFiles().length;
+    const answers = await Promise.all(Array.from({ length: 8 }, () => send(list)));
+    const outcomes = answers.map((answer) => answer.json?.outcome);
+    const mails = mailFiles().length - beforeRound;
+    check(`round ${round}, the folder deleted: eight first sends of one token at once, none busy, one email, 700/600`, !outcomes.includes("busy") && outcomes.filter((outcome) => outcome === "sent").length === 1 && mails === 1 && modeOf(folder) === 0o700 && modeOf(file) === 0o600, `${outcomes.join(",")}; ${mails} emails`);
+  }
   const again = await send(form({ page: products[17], items: [{ kind: "page" }] }));
   check("put back, a send goes again", again.json?.outcome === "sent" && again.mails.length === 1, JSON.stringify(again.json));
 }

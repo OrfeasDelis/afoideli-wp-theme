@@ -8,21 +8,27 @@
 //   c) Every %%URL: target is a key of the pack in its language, or a redirect source, or is listed with its reason.
 //   d) Every %%MEDIA%%/media/… path is in the site's generated/media-manifest.json; every %%THEME%%/… file exists.
 //   e) Sizes and timings: export wall time, pack bytes per file, the theme folder's total and its zip -9 size.
+//   f) The enquiry: every form is the sending one (no «nothing is sent» caption, live.sending true); no value of the mail
+//      settings the servers ran with is in the pack or the generated assets; the lookup data (enquiry.json,
+//      enquiry-pages.php, enquiry-selections.php), read by PHP, equals what the site's own code answers now.
+// The oracle starts on port 3202, or on AFD_ORACLE_PORT, with the mail settings of serverEnv() (lib/common.mjs).
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import zlib from "node:zlib";
-import { CRAWL, DATA, EXPORT_DIR, fmtBytes, keyFile, LANGS, LOCK, log, ORACLE, PORTS, readJson, sitePathOf, splitPath, THEME, WORK, writeJson } from "./lib/common.mjs";
+import { isDeepStrictEqual } from "node:util";
+import { ASSETS, CRAWL, DATA, EXPORT_DIR, EXPORT_MAIL, fmtBytes, keyFile, LANGS, LOCK, log, ORACLE, PORTS, readJson, sitePathOf, splitPath, THEME, WORK, writeJson } from "./lib/common.mjs";
 import { attr, childNodesOf, isComment, isElement, isText, parseDocument } from "./lib/html.mjs";
 import { cutCards, pairCards } from "./lib/cards.mjs";
+import { enquiryData } from "./lib/enquiry-data.mjs";
 import { searchLib } from "./lib/gen.mjs";
 import { headOf, unoptimized } from "./lib/page.mjs";
 import { startServer } from "./lib/server.mjs";
 
 const NOT_FOUND_PAGE = "/afd-export-not-found";
 const MAX_DIFFS_PER_PAGE = 20;
-const report = { a: {}, b: {}, c: {}, d: {}, e: {} };
+const report = { a: {}, b: {}, c: {}, d: {}, e: {}, f: {} };
 let failed = false;
 
 // ---------- the pack, read as the theme reads it ----------
@@ -533,6 +539,71 @@ function checkCD() {
   if (badMedia.size || badTheme.size || mediaOutside.size || absoluteStore.size) failed = true;
 }
 
+// ---------- f) the enquiry: the sending form, nothing of the mail settings, the lookup data ----------
+async function checkF() {
+  const problems = [];
+  // Every form is the sending one: live.sending in its props, and no caption saying that nothing is sent.
+  const offNotes = LANGS.map((lang) => readJson(path.join(DATA, `messages-${lang}.json`)).site.enquiry.offNote);
+  let forms = 0;
+  const texts = []; // every record and fragment as text, for the search below
+  for (const lang of LANGS) {
+    for (const [key, loc] of packs[lang].index) {
+      const rec = inflate(packs[lang], loc);
+      const from = sitePathOf(lang, key);
+      texts.push([from, JSON.stringify(rec)]);
+      for (const props of rec.islands?.LiveEnquiryForm ?? []) {
+        forms++;
+        if (props?.live?.sending !== true) problems.push(`${from}: LiveEnquiryForm live.sending ${JSON.stringify(props?.live?.sending)}`);
+      }
+      for (const note of offNotes) if (rec.main.includes(note)) problems.push(`${from}: the caption «${note.slice(0, 40)}…»`);
+    }
+  }
+  for (const [id, loc] of frags.index) texts.push([`fragment ${id}`, JSON.stringify(inflate(frags, loc))]);
+  // No value of the servers' mail settings anywhere in the theme's generated files: the records and fragments inflated,
+  // every other file of data/ and assets/ as it is.
+  const values = [...new Set([...Object.values(EXPORT_MAIL), ...Object.values(EXPORT_MAIL).map((v) => v.split("@").pop())])];
+  const files = [];
+  for (const dir of [DATA, ASSETS]) for (const rel of fs.readdirSync(dir, { recursive: true })) if (fs.statSync(path.join(dir, rel)).isFile()) files.push(path.join(dir, rel));
+  for (const file of files) texts.push([path.relative(THEME, file), fs.readFileSync(file).toString("latin1")]);
+  const leaks = [];
+  for (const [from, text] of texts) for (const value of values) if (text.includes(value)) leaks.push(`${from}: ${value}`);
+  // The lookup data as PHP reads it, against what the site's own code answers now.
+  const php = JSON.parse(
+    execFileSync(
+      "php",
+      ["-r", `$d = $argv[1]; echo json_encode(array('pages' => include $d . '/enquiry-pages.php', 'selections' => include $d . '/enquiry-selections.php', 'site' => json_decode(file_get_contents($d . '/enquiry.json'), true)), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);`, DATA],
+      { encoding: "utf8", maxBuffer: 1 << 28 },
+    ),
+  );
+  const fresh = await enquiryData();
+  problems.push(...fresh.problems.map((p) => `the site's lookup: ${p}`));
+  const read = new Map();
+  for (const part of ["pages", "selections"]) {
+    for (const [sortedPath, entry] of Object.entries(php[part])) {
+      if ((part === "selections") !== sortedPath.includes("?")) problems.push(`${part}: ${sortedPath} is in the wrong file`);
+      read.set(sortedPath, [entry[0], entry[1] ?? sortedPath]);
+    }
+  }
+  let differ = 0;
+  for (const [sortedPath, label, key] of fresh.pages) {
+    const entry = read.get(sortedPath);
+    if (entry === undefined || entry[0] !== label || entry[1] !== key) {
+      differ++;
+      if (differ <= 5) problems.push(`${sortedPath}: the pack has ${JSON.stringify(entry ?? null)}, the site answers ${JSON.stringify([label, key])}`);
+    }
+    read.delete(sortedPath);
+  }
+  for (const sortedPath of [...read.keys()].slice(0, 5)) problems.push(`${sortedPath}: in the pack, the site answers nothing`);
+  const { format, version, ...site } = php.site;
+  if (format !== 1 || version !== LOCK.commit.slice(0, 8)) problems.push(`enquiry.json: format ${format}, version ${version}`);
+  if (!isDeepStrictEqual(site, fresh.site)) problems.push("enquiry.json differs from what the site's code answers");
+  report.f = { forms, leaks, valuesSearched: values, filesSearched: texts.length, addresses: fresh.pages.length, counts: fresh.counts, differing: differ + read.size, problems };
+  log(`f) ${forms} enquiry forms, all sending: ${problems.filter((p) => p.includes("LiveEnquiryForm") || p.includes("caption")).length === 0 ? "yes" : "no"}; the mail settings' ${values.length} values searched in ${texts.length} records, fragments and files: ${leaks.length} found`);
+  log(`f) lookup data: ${fresh.pages.length} addresses (${Object.entries(fresh.counts).map(([k, v]) => `${k} ${v}`).join(", ")}), ${differ + read.size} differing from the site's answers; ${problems.length} problems`);
+  for (const p of [...leaks, ...problems].slice(0, 10)) log(`   ${p}`);
+  if (leaks.length || problems.length || forms === 0) failed = true;
+}
+
 // ---------- e) sizes and timings ----------
 function checkE() {
   const manifest = readJson(path.join(DATA, "manifest.json"));
@@ -558,6 +629,7 @@ function checkE() {
 const started = Date.now();
 checkB();
 checkCD();
+await checkF();
 await checkA();
 checkE();
 report.seconds = (Date.now() - started) / 1000;

@@ -1,12 +1,15 @@
 // pack: writes the theme's data (SPEC 3) from the crawl store and .work/assets.json, without the server:
 //   pages-<lang>.pack / .idx.php, frags.pack / .idx.php, shell-<lang>.json, messages-<lang>.json, search-<lang>.json,
-//   redirects.json, manifest.json; and .work/pack-report.json (sizes, island conflicts, shell props that differ).
+//   redirects.json, the enquiry's lookup data (enquiry.json, enquiry-pages.php, enquiry-selections.php: computed with
+//   the site's own code, lib/enquiry-data.mjs), manifest.json; and .work/pack-report.json (sizes, island conflicts,
+//   shell props that differ).
 // Island markers are resolved here by tools/export/islands.config.json (lib/islands.mjs), so changing the list needs
 // no new crawl. /__frame comes from /credits: its pre, its post, and as main only its opening <main …> tag.
 import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
 import { CRAWL, DATA, EXPORT_DIR, fail, fmtBytes, LANGS, LOCK, log, readJson, sha1_16, sha256, SITE, WORK, writeJson } from "./lib/common.mjs";
+import { enquiryData, enquiryPhpFiles } from "./lib/enquiry-data.mjs";
 import { resolveIslands } from "./lib/islands.mjs";
 
 const started = Date.now();
@@ -160,6 +163,14 @@ for (const r of crawled.filter((x) => !x.external).sort((a, b) => (a.from < b.fr
 }
 writeJson(path.join(DATA, "redirects.json"), redirects);
 
+// The enquiry's lookup data: what the theme's endpoint writes in the email, as the site's own code answers it.
+const enquiryStarted = Date.now();
+const enquiry = await enquiryData();
+if (enquiry.problems.length) fail(`the enquiry's lookup data: ${enquiry.problems.length} problems, e.g. ${enquiry.problems.slice(0, 3).join("; ")}`);
+writeJson(path.join(DATA, "enquiry.json"), { format: 1, version: LOCK.commit.slice(0, 8), ...enquiry.site }, false);
+for (const [name, text] of Object.entries(enquiryPhpFiles(enquiry.pages))) fs.writeFileSync(path.join(DATA, name), text);
+report.enquiry = { ...enquiry.counts, addresses: enquiry.pages.length, seconds: (Date.now() - enquiryStarted) / 1000 };
+
 // The manifest, with every other data file's size and digest.
 const files = {};
 for (const f of fs.readdirSync(DATA).sort()) {
@@ -194,6 +205,7 @@ report.sizes = {
 };
 writeJson(path.join(WORK, "pack-report.json"), report);
 log(`pack: ${counts.el} el and ${counts.en} en records, ${fragIds.size} fragments (distinct pre/post: ${LANGS.map((l) => `${l} ${report.langs[l].distinctPre}/${report.langs[l].distinctPost}`).join(", ")}), ${redirects.length} redirects, ${fmtBytes(total)} in data/ (page records ${fmtBytes(bytesWithIslands)} with page islands, ${fmtBytes(bytesWithoutIslands)} without), in ${report.sizes.seconds.toFixed(1)} s`);
+log(`  enquiry: ${report.enquiry.addresses} addresses the site's lookup answers (${report.enquiry.records} records' pages, ${report.enquiry.served} of its own, ${report.enquiry.tiles} tile selections, ${report.enquiry.itaca} Itaca and ${report.enquiry.octo} Octo X selections), in ${report.enquiry.seconds.toFixed(1)} s`);
 if (report.conflicts.length) log(`  ${report.conflicts.length} island conflicts (slots), e.g. ${report.conflicts[0]}`);
 for (const [lang, d] of Object.entries(report.shellDiffers)) for (const [n, v] of Object.entries(d)) log(`  shell ${n} differs on ${v.pages} ${lang} pages, e.g. ${v.examples[0].page}`);
 const unmet = Object.entries(report.configNamesMet).filter(([, met]) => !met).map(([n]) => n);

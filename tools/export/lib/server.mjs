@@ -1,15 +1,16 @@
-// Starts `next start` for a built copy on its port, and stops it by the PID it started (never by name).
+// Starts `next start` for a built copy on its port, and stops it by the PID it started (never by name). The server runs
+// with the mail settings of serverEnv() (the sending form), or with those `env` gives (a test's own mail server).
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { LOGS, log, siteEnv } from "./common.mjs";
+import { LOGS, log, serverEnv } from "./common.mjs";
 
-export async function startServer(name, dir, port) {
+export async function startServer(name, dir, port, env = {}) {
   fs.mkdirSync(LOGS, { recursive: true });
   const out = fs.openSync(path.join(LOGS, `server-${name}.log`), "w");
   const child = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-H", "localhost", "-p", String(port)], {
     cwd: dir,
-    env: { ...process.env, ...siteEnv(), NODE_ENV: "production" },
+    env: { ...process.env, ...serverEnv(), ...env, NODE_ENV: "production" },
     stdio: ["ignore", out, out],
     detached: true, // its own process group, so stop() reaches any worker it forks
   });

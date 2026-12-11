@@ -230,6 +230,14 @@ function afoideli_print_data( $record, $key ) {
 		'key'     => $key,
 	);
 	$islands = is_array( $record ) && isset( $record['islands'] ) && $record['islands'] instanceof \stdClass ? $record['islands'] : new \stdClass();
+	/**
+	 * Filters the config block the scripts read (SPEC 6), before it is printed: a part of the theme adds what its
+	 * scripts need (the enquiry form's routes).
+	 *
+	 * @param array      $config The config.
+	 * @param array|null $record The record printed: the pack page's, or the frame's on WordPress's own pages.
+	 */
+	$config = (array) apply_filters( 'afoideli_config', $config, $record );
 
 	$config_json  = wp_json_encode( $config, AFOIDELI_JSON_FLAGS );
 	$islands_json = wp_json_encode( $islands, AFOIDELI_JSON_FLAGS );

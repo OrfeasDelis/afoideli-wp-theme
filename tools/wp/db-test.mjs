@@ -84,8 +84,12 @@ try {
 } catch {
   // grep answers 1 when nothing matches.
 }
-const source = grep.trim().split("\n").filter(Boolean).filter((line) => !line.includes("/data/"));
-check("the theme's PHP calls no function that writes to the database", source.length === 0, source.join(" | "));
+// The one write the theme makes: the enquiry's transients (limits and spent tokens), through one function of
+// inc/enquiry/store.php, and only while an enquiry is handled (tools/wp/enquiry-test.mjs checks what they hold).
+const STORE = "/inc/enquiry/store.php:";
+const writes = grep.trim().split("\n").filter(Boolean).filter((line) => !line.includes("/data/"));
+const source = writes.filter((line) => !(line.includes(STORE) && /\bset_transient\( \$name, \$value, max\( 1, \(int\) \$seconds \) \);$/.test(line)));
+check("the theme's PHP calls no function that writes to the database, but the enquiry's one transient write", source.length === 0 && writes.length - source.length === 1, source.join(" | "));
 
 console.log(`\n${results.filter(Boolean).length}/${results.length} database checks passed`);
 process.exit(results.every(Boolean) ? 0 : 1);

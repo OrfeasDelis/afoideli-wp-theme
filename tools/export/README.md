@@ -19,6 +19,9 @@ Builds the site (`afoideli-web` at the commit of `site.lock.json`), crawls every
 | `npm run export:verify` | `verify.mjs` and `verify-pack.php` (below) | pack, oracle build |
 
 `node tools/export/serve.mjs site|oracle` serves one copy (3201 or 3202) until stopped, for looking at pages by hand.
+Every server the exporter starts runs with the mail settings of `EXPORT_MAIL` (below, "Processing a page"). The
+oracle's port is 3202, or `AFD_ORACLE_PORT` when another oracle holds it (`AFD_ORACLE_PORT=3206 npm run
+export:verify`).
 
 ## Numbers at this commit (`241fcdc`, review stage)
 
@@ -28,11 +31,11 @@ Builds the site (`afoideli-web` at the commit of `site.lock.json`), crawls every
 | Redirects | 62: the 26 of `content/site/redirects.json`, and 36 the crawl met (9 kitchen compositions × `/products/` and `/kitchens/` × 2 languages, each to its collection page's `#<slug>`) |
 | Client components | 79 files, 64 exports wrapped, 44 names met on pages; kept: 6 shell names met (8 more listed, never met), 14 page names met (RangeExplorer, HeadGallery listed, never met) |
 | Marks | FrameNav, EnquirySiteProvider (on `<main>`), Shortlist, SavedCount, Toast, FooterLanguages once per page; SaveToggle 9,444; FinishLinkProvider and SheetStage 2,074 each; SheetOptions 1,740 and 6 slots (sheets without options); LiveEnquiryForm 2,484; SectionNav 360 (every collection page); TileTabs 304; TileColours 154; FilterBar 38; SheetAxes 6; Home's three 2 each; the configurators 2 each. No two kept islands share an element. |
-| `data/` | 16.35 MB: `pages-el.pack` 6.61 MB, `pages-en.pack` 5.63 MB, `frags.pack` 4.9 KB (6 fragments: per language 2 `pre`, 1 `post`), `search-cards-el.json` 1.70 MB (120 KB gzipped), `search-cards-en.json` 1.56 MB (108 KB gzipped), `search-*.json` 0.62 MB, page indexes 0.15 MB, the rest 0.07 MB |
+| `data/` | 19.79 MB: `pages-el.pack` 6.51 MB, `pages-en.pack` 5.57 MB, `frags.pack` 4.9 KB (6 fragments: per language 2 `pre`, 1 `post`), `search-cards-el.json` 1.70 MB (120 KB gzipped), `search-cards-en.json` 1.56 MB (108 KB gzipped), the enquiry's lookup data 3.69 MB (`enquiry-selections.php` 3.52 MB, `enquiry-pages.php` 0.08 MB, `enquiry.json` 2.4 KB), `search-*.json` 0.62 MB, page indexes 0.15 MB, the rest 0.07 MB |
 | Search cards | 1,248 of 1,248 entries per language, from 2 results pages each |
 | Page islands | page records 12.24 MB with page islands, 10.56 MB without (+1.68 MB, compressed) |
 | Assets | `css` 0.14 MB, `fonts` 0.15 MB, `img` 3.20 MB, `media` 10.08 MB (9.4 MB of it one PDF, the Kronos journal the demo product `/products/dave-cabinet-highline` offers for download), `js/gen` 0.06 MB |
-| Theme folder | 29.95 MB; `zip -9` 24.83 MB |
+| Theme folder | 33.71 MB; `zip -9` 24.94 MB |
 | Time | `npm run export -- --force`: 189 s on a quiet machine (prepare 2, instrument 1, both builds 34 with Turbopack's cache warm (40 and 47 s cold), crawl 136 including processing, assets 2, pack 13); 315 s while other builders' servers shared the 2 cores; `npm run export:verify` about 40 s, `--all` 2.5 to 6 min |
 
 ## Instrumentation (SPEC 4)
@@ -105,11 +108,16 @@ and writes `&quot;` and `&#x27;` in text as raw characters: the same tree, other
 - The form that held `$ACTION` inputs (the enquiry form, `action="#enquiry"`) gets `data-afd-form="enquiry"`; its
   `token` input keeps its place with `value=""` (it was the Node server's per-request signature), and the same value
   is emptied in the form's island props (`LiveEnquiryForm`'s `live.token`).
-- The form is the variant of a server without mail settings, as the oracle runs: `live.sending` is false and the
-  submit row says the message `offNote` («Η αποστολή δεν έχει ρυθμιστεί σε αυτό το αντίγραφο του ιστότοπου: δεν
-  αποστέλλεται τίποτα.» / "Sending is not set up on this copy of the site: nothing is sent.").
-  The sending variant needs only `SMTP_HOST`, `ENQUIRY_FROM` and `ENQUIRY_TO` in the environment of the crawl's and the
-  oracle's `next start` (no secret is needed to render it; nothing is sent while crawling).
+- The form is the variant of a server that sends, the one the theme sends with: `live.sending` is true and the submit
+  row has no caption (a server without mail settings writes `offNote` there, «Η αποστολή δεν έχει ρυθμιστεί σε αυτό
+  το αντίγραφο του ιστότοπου: δεν αποστέλλεται τίποτα.»). The site draws it when `SMTP_HOST`, `ENQUIRY_FROM` and
+  `ENQUIRY_TO` are in the environment of its `next start`, so every server the exporter and the checks start runs with
+  `EXPORT_MAIL` (`lib/common.mjs`, `serverEnv()`): `SMTP_HOST=mail.invalid`, `ENQUIRY_FROM=sender@export.invalid`,
+  `ENQUIRY_TO=owner@export.invalid`. No secret is needed to draw the form, nothing is sent while pages are only
+  fetched, and the values reach no one (`.invalid` never resolves, RFC 2606). The builds never see them (`siteEnv()`
+  is unchanged, so no build is made stale), and `verify.mjs` checks that none of them is in the pack (f). An oracle
+  started by hand without them (`next start` with no mail settings) draws the other variant, and the pack no longer
+  matches it.
 - `href` of `<a>`/`<area>` and `action` of `<form>` starting with `/` (not `//`, not `/_next/`): `%%URL:<path>%%` +
   `?query` + `#hash`, re-escaped as React escapes. A language switch outside `<main>` (an `<a hreflang="<lang>">`)
   to this page in that language (its target is the record's `head.alternates[<lang>]`) is `%%ALT:<lang>%%`: the
@@ -187,6 +195,37 @@ in WordPress the same document is `data/search-<lang>.json`.
   holds `commit` and `stage`); `css[].file` and `fonts[]` are paths inside the theme (`assets/css/site.css`,
   `assets/fonts/<file>`); `counts` are the index entries per language, the two special keys included.
 
+### The enquiry's lookup data (`lib/enquiry-data.mjs`)
+
+On the Node site the enquiry action writes the owner's email only from what content answers (`EnquirySite`,
+`lib/mail/enquiry.ts`, step 5): the page the form stands on and each attached item are looked up by their address
+(`sitePage`, `components/pages/enquiry-pages.ts`), never named by words the request carries. The theme has no content
+layer, so the pack step asks the site's own code every question the theme's endpoint can be asked, once, and writes
+the answers. The code is compiled from the unmodified copy (`.work/oracle`) with esbuild for Node (`server-only`
+stubbed) and run in a process of its own whose working folder is that copy, with the builds' environment.
+
+- `enquiry-pages.php`, `enquiry-selections.php`: `<?php return [ '<address>' => [label|null(, key)], … ];`, loaded
+  with `include` (opcache keeps the arrays compiled), only by an enquiry. Every address `sitePage` answers, by its Greek
+  form with its query's keys in name order (the site reads a query in any order): the record's Greek words (`null` for
+  a page of the site's own), and, where it differs from the key, the address the site writes for it. The first file
+  holds the addresses without a query (every record's page of `content/`, brands, collections, products and showrooms,
+  that the stage serves: 1,247; and the 5 pages it serves without a record, Home, the three indexes and Contact); the
+  second the selections: every colour and surface of every collection that its range band names exactly (1,282), every
+  selection the Octo X configurator names exactly (186: every function, group, model and finish of its data), and every
+  query Itaca's exact reader takes (7,698: found key by key in its own order, each kept only when `exactItaca` takes the
+  whole query; 200,000 random queries over every value its data holds check that none was missed). English addresses
+  are not written: the process checks that each English address answers the same words and key at the English form of
+  the address, and that each selection's query read in reverse order answers the same; any other answer stops the pack.
+  0.08 MB and 3.52 MB at this commit, 0.12 MB of the zip.
+- `enquiry.json` (2.4 KB): `{ format: 1, version, sender, consent: {el, en}, showrooms: {id: Greek name}, categories:
+  {el: {id: label}, en: {id: label}}, mail: { words, date: { parts, months } } }`: the email's sender name and own words
+  (`MAIL_WORDS`), the consent sentence of each language as the visitor read it, the showrooms the form offers and the
+  categories a request may be about (Contact's `?category=`, the scripts read the labels of the page's language), and
+  the date as the email writes it: its parts in order and the months' names, read from the same `Intl` format
+  (`el-GR`, long date, short time, 24 hours, Europe/Athens).
+
+`verify.mjs` (f) reads the three files with PHP and compares them with a fresh run of the site's code.
+
 **The footer's language links** are `%%ALT:el%%` and `%%ALT:en%%`, so `pre` and `post` are the same on every page of a
 language: 6 fragments in all (per language, Home's `pre` with the header over the photograph, every other page's `pre`,
 and one `post`). The theme resolves them per request (SPEC 3.1).
@@ -250,7 +289,8 @@ site's own browser code has it. Load order does not matter; none depends on anot
 A `SavedItem` is `{ id, kind: "collection"|"selection"|"model"|"programme", name, brand, image?, sel?, href }`
 (`SaveToggle`'s `item` prop); `href` must be a site path.
 
-**`enquiry.js` → `AFD.lib.enquiry`** (`lib/mail/rules.ts`, `components/ui/EnquiryForm/live-checks.ts`)
+**`enquiry.js` → `AFD.lib.enquiry`** (`lib/mail/rules.ts`, `components/ui/EnquiryForm/live-checks.ts`, `form-state.ts`,
+`saved-items.ts`, `types.ts`, `form-result.ts`, `lib/mail/result.ts`, `components/ui/Icon/paths.ts`)
 
 | Export | Signature |
 | --- | --- |
@@ -259,9 +299,16 @@ A `SavedItem` is `{ id, kind: "collection"|"selection"|"model"|"programme", name
 | `problemMessages(problems, words)` | `(problems, words: (field, problem) => string) => Record<field, string>`: each field's first problem's message; `words` is the site's `useProblemWords` (messages `tpl.enquiryForm.*`, `site.enquiry.*`), which the scripts write with `AFD.t` |
 | `controlPart(field)` | `(field) => string`: the id part of the control an error links to (`showroom` → `room`) |
 | `textProblem(field, value)`, `isEmailAddress(value)`, `hasUnsendableCharacter(value, multiline)`, `isRequired(field)`, `isSitePath(value)`, `isItemPath(value)` | the rules the server applies again |
+| `initialEnquiryFormState(init)`, `reduceEnquiryForm(state, action)` | the form's state (`{ type, context, emptied, detached, leftOut, showroom, fields, summary, summaryShown, busy }`) and how each action changes it (`type`, `open`, `showroom`, `remove`, `prefill`, `check`, `submit-failed`, `submit-started`, `send-finished`, `saved`, `reset`): the reducer `useLiveEnquiryForm` runs |
+| `fieldState(state, field)`, `describedBy(base, errorId, field)` | a field's state (`{ checked, invalid, message }`), and the ids its `aria-describedby` names (`string \| undefined`) |
+| `savedContextItem(item)`, `savedLabel(item)` | a saved-list item as Contact attaches it (`{ id, label, kind: "saved", href }`, or null for one the server would refuse), and its chip's words |
+| `ENQUIRY_TYPE_MESSAGES`, `isEnquiryType(value)` | each request type's message keys, and whether a value is a type |
+| `IDLE`, `NOT_SENT`, `CHANGED` | the answers the form starts with, gives when the server cannot be reached, and when the server no longer knows the form |
+| `ICON_SHAPES` | the site's icons' shapes (the notices' and the chips' icons) |
 | `ENQUIRY_FIELDS`, `TEXT_FIELDS`, `FIELD_LIMITS`, `ENQUIRY_TYPES`, `ENQUIRY_ROLES`, `ANY_SHOWROOM`, `CARRIED`, `ITEM_KINDS`, `ATTACHMENT_LIMITS`, `MIN_FILL_MS` | constants |
 
-`Problem` is `"required" | "email" | "long" | "characters" | "choice" | "consent"`.
+`Problem` is `"required" | "email" | "long" | "characters" | "choice" | "consent"`. The compile stubs `next-intl` and
+`next/navigation` (what the form's modules import for React, never called by these exports).
 
 ## Verification (`npm run export:verify`)
 
@@ -293,5 +340,10 @@ A `SavedItem` is `{ id, kind: "collection"|"selection"|"model"|"programme", name
 - **d)** Every `%%MEDIA%%` address is under `/media/` and in the site's `generated/media-manifest.json`; no record or
   fragment names the picture store's address outside a token; every `%%THEME%%/…` file exists in `theme/afoideli/`.
 - **e)** Export wall time (`.work/export-timings.json`), data file sizes, the theme folder's total and its `zip -9` size.
+- **f)** The enquiry form: every `LiveEnquiryForm` of every record is the sending one (`live.sending` true, and no
+  `offNote` caption in any record, in either language); no value of `EXPORT_MAIL` (the three values and the domains of
+  the two addresses) is in any record or fragment (inflated) or any other file of `data/` and `assets/`; and the
+  lookup data, read with PHP, equals what the site's own code answers when the check runs (every address, its words and
+  key; `enquiry.json`'s members).
 
 `.work/verify-report.json` holds every detail.

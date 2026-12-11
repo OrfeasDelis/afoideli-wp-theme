@@ -16,6 +16,8 @@ export const DEBUG_LOG = join(WORK, "wp-debug.log");
 export const SERVER_LOG = join(WORK, "wp-server.log");
 export const BENCH_LOG = join(WORK, "wp-bench.log");
 export const PASSWORD_FILE = join(WORK, "wp-admin-password.txt");
+/** Where the test WordPress writes the mail it would send (tools/wp/mu-mail.php), one .eml file per message. */
+export const MAIL_DIR = join(WORK, "wp-mail");
 
 /** The harness's layout: the server's document root, WordPress's folder in it and the site's address. */
 export function harness() {

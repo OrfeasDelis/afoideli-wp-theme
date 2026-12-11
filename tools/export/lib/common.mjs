@@ -21,7 +21,8 @@ export const LOCK = JSON.parse(fs.readFileSync(path.join(ROOT, "site.lock.json")
 /** The pristine clone of the site: never written to. */
 export const PRISTINE = path.resolve(process.env.AFD_SITE_SRC ?? "/home/claude/orfeasdelis/afoideli-web");
 
-export const PORTS = { site: 3201, oracle: 3202 };
+/** The crawl's server, and the oracle the checks start (AFD_ORACLE_PORT moves it, when another oracle holds 3202). */
+export const PORTS = { site: 3201, oracle: Number(process.env.AFD_ORACLE_PORT ?? 3202) };
 export const LANGS = ["el", "en"];
 
 export function log(...args) {
@@ -73,6 +74,20 @@ export function run(cmd, args, { cwd, env, logFile, quiet = false } = {}) {
 /** The environment both builds and both servers run with. */
 export function siteEnv() {
   return { MEDIA_BASE_URL: LOCK.mediaBase, NEXT_TELEMETRY_DISABLED: "1" };
+}
+
+/**
+ * Mail settings for the servers only (the crawl's and every oracle's `next start`, never a build): with SMTP_HOST,
+ * ENQUIRY_FROM and ENQUIRY_TO set, the site draws its enquiry forms as a server that sends (lib/env.ts), so the pack
+ * holds the sending form, the form the theme sends with. No secret is needed to draw it and nothing is sent while
+ * pages are only fetched. The values reach no one: `.invalid` is a top-level domain that never resolves (RFC 2606).
+ * verify.mjs checks that none of them is in the pack.
+ */
+export const EXPORT_MAIL = Object.freeze({ SMTP_HOST: "mail.invalid", ENQUIRY_FROM: "sender@export.invalid", ENQUIRY_TO: "owner@export.invalid" });
+
+/** The environment the servers run with: the builds' and the mail settings above. */
+export function serverEnv() {
+  return { ...siteEnv(), ...EXPORT_MAIL };
 }
 
 /** Key and language of a site path. */

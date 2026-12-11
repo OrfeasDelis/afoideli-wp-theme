@@ -35,7 +35,7 @@ export:verify`).
 | Search cards | 1,248 of 1,248 entries per language, from 2 results pages each |
 | Page islands | page records 12.22 MB with page islands, 10.56 MB without (+1.66 MB, compressed) |
 | Assets | `css` 0.14 MB, `fonts` 0.15 MB, `img` 3.20 MB, `media` 10.08 MB (9.4 MB of it one PDF, the Kronos journal the demo product `/products/dave-cabinet-highline` offers for download), `js/gen` 0.06 MB |
-| Theme folder | 33.59 MB; `zip -9` 24.89 MB |
+| Theme folder | 33.71 MB; `zip -9` 24.94 MB |
 | Time | `npm run export -- --force`: 189 s on a quiet machine (prepare 2, instrument 1, both builds 34 with Turbopack's cache warm (40 and 47 s cold), crawl 136 including processing, assets 2, pack 13); 315 s while other builders' servers shared the 2 cores; `npm run export:verify` about 40 s, `--all` 2.5 to 6 min |
 
 ## Instrumentation (SPEC 4)

@@ -7,7 +7,8 @@
 // - Walks by keyboard: Tab from «ask about it» into each step's tab stop in turn, the arrows round every option, End,
 //   Home.
 // - Pasted links (valid, stale, invented values, other parameters, a hash) as the page opens; a reload.
-// - On a phone: the selection bar while scrolling, after choices, its link to the summary, then back and forward.
+// - On a phone: the selection bar while scrolling, after choices, its link to the summary, then back, forward and a
+//   reload.
 // - Saving the selection: the configurator, the toast and the saved list's store, saved and removed.
 // - Which elements are kept and which are made anew by each action (React keeps an element by its key or its place: the
 //   stage's figure is keyed by its picture, so a new picture is a new figure and its fade runs again; focus and loaded
@@ -267,6 +268,15 @@ for (const [lang, page] of [
     await pair.same("back");
     await pair.act((p) => p.goForward());
     await pair.same("forward");
+    // A reload: the browser brings the page back where it was scrolled, the bar as the observer then finds it.
+    await scrollTo(3);
+    await pair.act((p) => p.reload());
+    await pair.act(async (p, site) => {
+      if (site.isOracle) await site.ready(p);
+      else await p.waitForFunction(() => window.AFD !== undefined && window.AFD.configurator !== undefined && window.AFD.configurator.ready === true);
+      await p.waitForTimeout(800);
+    });
+    await pair.same("reloaded");
     await pair.close();
   });
 }

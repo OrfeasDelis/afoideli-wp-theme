@@ -313,6 +313,8 @@
       }
     };
 
+    // The band changes as one, as React commits it: the slabs (AFD.parts) are drawn once the site's words are there, so
+    // the rest waits for them too; they are fetched as the page loads, so that the first choice finds them.
     function render() {
       const options = optionsOf(surfaceId);
       swatches.update({ options, max: Math.max(options.length, 1), value: colourId });
@@ -325,15 +327,7 @@
       if (rows.length === 0) {
         if (list !== null) list.remove();
       } else if (list !== null) patchSizeList(list, tag, rows);
-      else {
-        AFD.ui.withWords(() => {
-          const present = sizes.firstElementChild !== actions ? sizes.firstElementChild : null;
-          const now = choiceNow();
-          if (present !== null || now === null) return;
-          const current = lib.rowsFor(formats[surfaceId], colourId);
-          if (current.length > 0) actions.before(sizeList(`${now.colour.name} · ${now.surface.name}`, current, explorer.legend));
-        });
-      }
+      else actions.before(sizeList(tag, rows, explorer.legend));
       if (saveButton !== null && AFD.saved !== undefined && typeof AFD.saved.toggle === "function") {
         const pair = material[colourId] && material[colourId][surfaceId];
         const swatch = pair && pair.swatch ? pair.swatch : null;
@@ -349,7 +343,7 @@
       value: colourId,
       onValueChange(value) {
         colourId = value;
-        render();
+        AFD.ui.withWords(render);
       },
       imageSizes: lib.SLAB_SIZES,
     });
@@ -363,9 +357,10 @@
         surfaceId = surface.id;
         const options = optionsOf(surfaceId);
         if (statusOf(options, colourId) === "unavailable") colourId = lib.firstChoice(options) ?? colourId;
-        render();
+        AFD.ui.withWords(render);
       },
     });
+    if (typeof AFD.messages === "function") AFD.messages().catch(() => undefined);
 
     // «Ζητήστε δείγματα»: following the link also sets the enquiry form to samples with the chosen pair attached, as
     // the visitor has it at that moment (a pair struck through is never attached), when the page has a form.

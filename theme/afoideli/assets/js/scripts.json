@@ -1,0 +1,23 @@
+{
+  "core": ["gen/enquiry.js", "gen/saved-list.js", "gen/search.js", "core.js", "gen/pictures.js", "pictures.js"],
+  "islands": {
+    "Hero": ["home.js"],
+    "BrandLine": ["home.js"],
+    "HomeBrowse": ["home.js"],
+    "FilterBar": ["gen/listing.js", "listing.js"],
+    "FinishLinkProvider": ["gen/parts.js", "parts.js", "gen/sheet.js", "sheet.js"],
+    "SheetStage": ["gen/parts.js", "parts.js", "gen/sheet.js", "sheet.js"],
+    "SheetOptions": ["gen/parts.js", "parts.js", "gen/sheet.js", "sheet.js"],
+    "SheetAxes": ["gen/parts.js", "parts.js", "gen/sheet.js", "sheet.js"],
+    "HeadGallery": ["gen/parts.js", "parts.js"],
+    "SectionNav": ["gen/parts.js", "parts.js", "gen/collection.js", "collection.js"],
+    "TileTabs": ["gen/parts.js", "parts.js", "gen/collection.js", "collection.js"],
+    "TileColours": ["gen/parts.js", "parts.js", "gen/collection.js", "collection.js"],
+    "ItacaConfigurator": ["gen/parts.js", "parts.js", "gen/configurator.js", "configurator.js"],
+    "OctoXConfigurator": ["gen/parts.js", "parts.js", "gen/configurator.js", "configurator.js"],
+    "LiveEnquiryForm": ["enquiry-form.js"]
+  },
+  "keys": {
+    "/search": ["search-page.js"]
+  }
+}

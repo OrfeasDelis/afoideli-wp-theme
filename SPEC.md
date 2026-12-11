@@ -45,16 +45,17 @@ dist/                     built zips, ignored
 
 | File | Content |
 | --- | --- |
-| `manifest.json` | `{ format: 1, site: {repo, commit, stage}, built, mediaBase, langs: ["el","en"], htmlClass, css: [{id, file}], fonts: [file…], counts: {el, en}, files: {name: {bytes, sha256}} }` |
+| `manifest.json` | `{ format: 1, site: {commit, stage}, built, mediaBase, langs: ["el","en"], htmlClass, css: [{id, file}], fonts: [file…], counts: {el, en}, files: {name: {bytes, sha256}} }` |
 | `pages-el.pack`, `pages-en.pack` | Page records, concatenated |
 | `pages-el.idx.php`, `pages-en.idx.php` | `<?php return [ '<key>' => [offset, length], … ];` |
 | `frags.pack`, `frags.idx.php` | Shared HTML fragments by id (`sha1` of the fragment, first 16 hex) |
 | `shell-el.json`, `shell-en.json` | Data of frame components that is the same on every page (menu, search settings…): `{ "<IslandName>": <props> }` |
 | `messages-el.json`, `messages-en.json` | The site's interface words (`messages/*.json`) |
 | `search-el.json`, `search-en.json` | The site's search lists, as `/search/index/<version>` answers them |
+| `search-cards-el.json`, `search-cards-en.json` | The card the results page (`/search?q=`) draws for each search-list entry: `{ format: 1, version, lang, cards: { "<entry href>": { kind, html, item? } } }`, `html` in pack form, `item` its save toggle's props (site forms) |
 | `redirects.json` | `[{from, to}]` site paths: `content/site/redirects.json` plus every internal redirect the crawl met |
 
-A record in a `.pack` is the raw DEFLATE (`zlib.deflateRawSync`, PHP `gzinflate`) of UTF-8 JSON. Offsets and lengths are bytes.
+A record in a `.pack` is the raw DEFLATE (`zlib.deflateRawSync`, PHP `gzinflate`) of UTF-8 JSON; in `frags.pack` that JSON is the fragment's HTML as one string. Offsets and lengths are bytes.
 
 A **page record**:
 
@@ -81,24 +82,24 @@ A **page record**:
 
 ### 3.1 What the exporter guarantees about HTML in `pre`, `main`, `post`
 
-1. No `<script>`, no comments, no Next.js or React leftovers that only its runtime reads (the leading hidden boundary `<div hidden>`, `$ACTION…` inputs, `nonce`).
-2. Every internal link and form action is a token: `%%URL:<site path>%%` followed by the original `?query` and `#hash`, e.g. `href="%%URL:/en/contact%%?type=samples#enquiry"`. Links to other sites, `mailto:`, `tel:` and bare `#hash` are untouched.
+1. No `<script>`, no comments, no Next.js or React leftovers that only its runtime reads (the leading hidden boundary `<div hidden>`, `$ACTION…` inputs, `nonce`), and nothing written for one request: the enquiry form's `token` input (the Node server's signature of the time it wrote the form) stays, with an empty value, and that value is emptied in the form's island props too. The enquiry form (the site's Server Action form, `action="#enquiry"`) carries `data-afd-form="enquiry"`.
+2. Every internal link and form action is a token: `%%URL:<site path>%%` followed by the original `?query` and `#hash`, e.g. `href="%%URL:/en/contact%%?type=samples#enquiry"`. A language switch in `pre`/`post` (an `<a hreflang="<lang>">`: the footer's language links, marked `FooterLanguages`) to this page in that language is `%%ALT:<lang>%%` instead, also on `/__frame` and `/__not-found`. Links to other sites, `mailto:`, `tel:` and bare `#hash` are untouched.
 3. Every picture address is direct, with no optimizer in between:
    - a record's picture: `%%MEDIA%%/media/…` (the picture store);
    - a file of the site's `public/` folder: `%%THEME%%/assets/img/…` (same sub-path);
    - a file the build emitted under `/_next/static/media/`: `%%THEME%%/assets/media/…`.
-   `srcset` and `sizes` are removed in pack format 1 (one file per picture). Everything else on the `<img>` stays (`alt`, `width`, `height`, `class`, `style`, `loading`, `decoding`, `data-*`).
+   An address on the picture store is `%%MEDIA%%…` wherever it stands in an attribute (a link to a colour chart, a `data-*` value), not only on `<img>`; island props keep the site's own forms. `srcset` and `sizes` are removed in pack format 1 (one file per picture). Everything else on the `<img>` stays (`alt`, `width`, `height`, `class`, `style`, `loading`, `decoding`, `data-*`).
 4. Islands (section 4) are marked with `data-afd` and `data-afd-i`.
 5. Otherwise the markup is byte for byte what the oracle sends: same elements, order, classes, attributes, text. Ids React generates stay.
 
-Tokens are the only non-HTML in a fragment. The theme replaces them when it prints: `%%URL:…%%` by `afoideli_url()`, `%%THEME%%` by the theme's address, `%%MEDIA%%` by the picture store's address.
+Tokens are the only non-HTML in a fragment. The theme replaces them when it prints: `%%URL:…%%` by `afoideli_url()`, `%%ALT:<lang>%%` by `afoideli_url()` of the record's `head.alternates[<lang>]` on a pack page and by that language's home on WordPress's own pages and on Not found (section 7), `%%THEME%%` by the theme's address, `%%MEDIA%%` by the picture store's address.
 
 ## 4. Islands: the data interactive components need
 
 On the Node site, a component that reacts to the visitor is a React client component, and the data it works with (the other finishes of a product, the menu's groups) travels as its props, not in the markup. The exporter collects those props:
 
 - In its copy of the site, every exported component of a `"use client"` file is wrapped so that, when the server renders it, a marker with its name and its props (as JSON; functions, React elements and `children` dropped) stands before its output and an end marker after it.
-- After the crawl, each marker pair is removed. The first element between them gets `data-afd="<Name>"` and `data-afd-i="<n>"`; `n` counts that name's instances on the page from 0. A component that rendered no element leaves `<template data-afd-slot="<Name>" data-afd-i="<n>"></template>` in its place.
+- After the crawl, each marker pair is removed. The first element between them gets `data-afd="<Name>"` and `data-afd-i="<n>"`; `n` counts that name's instances on the page from 0. A component that rendered no element leaves `<template data-afd-slot="<Name>" data-afd-i="<n>"></template>` in its place. When two kept islands share their first element (one draws the other at its top), the innermost takes the element and each enclosing one leaves a slot where it starts.
 - `tools/export/islands.config.json` lists which names go into the pack: `page` names into each record's `islands`, `shell` names once per language into `shell-<lang>.json` (their props must be the same on every page of the language; the exporter says so when they are not). A name in neither list is unmarked and left out. The crawl store keeps everything, so changing the list needs no new crawl.
 - `.work/crawl/islands-report.json` lists every name met, how many pages and instances, and the size of its props.
 
@@ -114,7 +115,7 @@ On the Node site, a component that reacts to the visitor is a React client compo
 
 Request flow, front end only (never in wp-admin, REST, AJAX, cron or feeds):
 
-1. `do_parse_request`: take the request's path relative to the site's home path. `/en` or `/en/…` is English, anything else Greek. Paths under `/wp-` are left alone.
+1. `do_parse_request`: take the request's path relative to the site's home path. `/en` or `/en/…` is English, anything else Greek. Paths under `/wp-` are left alone, and so is a request whose query names one of WordPress's public query variables (`?p=`, `?page_id=`, `?preview=`, `?feed=`, `?rest_route=`, a plugin's own), whatever its path: the site's own parameters (`q`, `type`, `showroom`, `category`) must never be one. WordPress's `?s=` on a language's home goes to that language's `/search` with `q`.
 2. A path in `redirects.json` answers 301 to its target.
 3. A key in the language's index is a **pack page**: WordPress's own parsing and its main database query are skipped, the answer is 200, and `views/pack-page.php` prints the record. When the address is not in its canonical form (section 7), GET and HEAD answer 301 to it, query kept.
 4. Anything else is WordPress's: pages, posts, WooCommerce, in the frame of `/__frame`. What WordPress cannot find is `404.php`, which prints `/__not-found`.
@@ -146,17 +147,22 @@ Data for the scripts, printed before `wp_footer()`:
 
 `afoideli_url('/en/collections/x?y=1#z')` is `<home>/en/collections/x/?y=1#z` when the permalink structure ends in `/` (WordPress's default and the live site's), `<home>/en/collections/x?y=1#z` otherwise. `/` is `<home>/`, `/en` is `<home>/en/`. `<home>` is the site's home address without WPML's language folder.
 
+`%%ALT:<lang>%%` is, on a pack page, `afoideli_url()` of the record's `head.alternates[<lang>]`; on WordPress's own pages, on the Not found page and when the record has no such alternate, the language's home (`afoideli_url('/')` for `el`, `afoideli_url('/en')` for `en`). The result passes through the filter `afoideli_alt_url` (`$url`, `$lang`, the record or null), so that a multilingual plugin can give a WordPress page's own translation.
+
 ## 8. Scripts
 
 - Classic scripts, `defer`, no framework, no dependencies, ES2020. One global, `window.AFD`.
-- `AFD.config` (the config block), `AFD.url(sitePath)`, `AFD.media(src)` (a record's `/media/…` or a `public/` path to its address), `AFD.t('ns.key', vars)` (the site's words, with its plural rule), `AFD.island(el)` and `AFD.islands(name)` (props), `AFD.shell()` and `AFD.messages()` (promises of the JSON files, fetched once, versioned by `config.version`).
-- A script changes nothing a visitor sees until they act. With scripts off, every page still reads and every link works.
+- `AFD.config` (the config block), `AFD.url(sitePath)`, `AFD.media(src)` (a record's `/media/…` or a `public/` path to its address), `AFD.t('ns.key', vars)` (the site's words, with its plural rule; it reads the words `AFD.messages()` loaded, and a message whose tag `vars` draws with a function gives a DocumentFragment), `AFD.island(el)` and `AFD.islands(name)` (a page island's props, from the islands block; shell islands' props come from `AFD.shell()`), `AFD.shell()` and `AFD.messages()` (promises of the JSON files, fetched once, versioned by `config.version`).
+- `core.js` also gives the page families what the frame is built from: `AFD.ui` (the Escape stack, focus moves and the Tab trap, the page lock, a drawer over its markup, a roving radio group, the toast, the search field) and `AFD.saved` (the saved list's store; `AFD.saved.toggle(button, props)` makes a button a save toggle of `SaveToggle`'s props).
+- A script changes nothing a visitor sees until they act, but where the Node site itself changes the page once it runs, and as it does: the saved list read from storage (the header's count, saved toggles), the results of `/search?q=`, the line of brands' button left out under reduced motion, a picture that fails showing its alt text. With scripts off, every page still reads and every link works.
 - Behaviour, markup, classes, ARIA attributes, focus handling and wording are the Node site's. Where React builds markup only when something opens (the menu panel, search results), the script builds the same markup.
-- `core.js` loads on every page (frame: header, menu, search, saved list, toast, breadcrumb). Page families load their own file only where a record has the islands for it.
+- `core.js` loads on every page (frame: header, menu, search, saved list, toast, breadcrumb). Page families load their own file only where a record has the islands for it: `home.js` with `Hero`, `BrandLine` or `HomeBrowse`; `search-page.js`, which has no island, on the key `/search`. Order: `assets/js/gen/*.js`, `core.js`, then the page's files.
+- Which files load is data: `assets/js/scripts.json`, written with the scripts (or else a `scripts` member of the manifest, in the same shape): `{ "core": ["gen/search.js", …, "core.js"], "islands": { "<Name>": ["<file>.js"] }, "keys": { "<key>": ["<file>.js"] } }`, paths relative to `assets/js/`. The theme loads `core` on every page of the theme (pack pages and WordPress's own), then the files of each island the record holds and of its key, each once, in the listed order, deferred; a listed file that does not exist is skipped. Without a map: `gen/*.js` in name order, then `core.js`.
+- `search-page.js` draws each result's card from `data/search-cards-<lang>.json`: `{ format: 1, version, lang, cards: { "<entry href>": { kind: "brand"|"collection"|"product", html, item? } } }`, `html` the card as the results page draws it, in pack form, `item` its save toggle's. A result without a card there is drawn as the Node site draws a match no listing draws.
 
 ## 9. Checks
 
-- **Markup**: `tools/parity/dom.mjs <site path…>` loads each path from the oracle and from WordPress and compares the body as trees. Ignored: scripts, comments, the hidden boundary, `$ACTION…` inputs, `src`/`srcset`/`sizes` of `<img>`, island marks and slots, a trailing slash and the origin in `href`/`action`.
+- **Markup**: `tools/parity/dom.mjs <site path…>` loads each path from the oracle and from WordPress and compares the body as trees. Ignored: scripts, comments, the hidden boundary, `$ACTION…` inputs, the enquiry form's `token` value and `data-afd-form`, `src`/`srcset`/`sizes` of `<img>`, island marks and slots, a trailing slash and the origin in `href`/`action`. A 404's server HTML has an empty body (Next.js draws Not found in the browser from its payload): the oracle's side of a 404 is the page as the browser draws it. `%%ALT:<lang>%%` compares as the record's `head.alternates[<lang>]`; on a 404 the oracle's language links name the missing address and the theme's the language's home, a difference accepted by rule.
 - **Picture**: `tools/parity/shots.mjs` screenshots both at 390, 768, 1280 and 1440 px and counts differing pixels.
 - **Behaviour**: Playwright specs per script, each run against the oracle first (to prove the spec) and then against WordPress.
 

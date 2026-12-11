@@ -4,6 +4,32 @@
   "private": true,
   "type": "module",
   "description": "The Afoi Deli website as a WordPress theme, exported from a build of afoideli-web",
-  "engines": { "node": ">=22.18.0" },
-  "scripts": {}
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "scripts": {
+    "site:prepare": "node tools/export/prepare.mjs",
+    "site:instrument": "node tools/export/instrument.mjs",
+    "site:build": "node tools/export/build.mjs",
+    "crawl": "node tools/export/crawl.mjs",
+    "assets": "node tools/export/assets.mjs",
+    "pack": "node tools/export/pack.mjs",
+    "export": "node tools/export/export.mjs",
+    "export:verify": "node tools/export/verify.mjs",
+    "wp:setup": "node tools/wp/setup.mjs",
+    "wp:start": "node tools/wp/start.mjs",
+    "wp:stop": "node tools/wp/stop.mjs",
+    "wp:log": "node tools/wp/log.mjs",
+    "wp:fixture": "node tools/wp/fixture.mjs",
+    "zip": "node tools/zip.mjs",
+    "behaviour": "node tools/parity/behaviour/run.mjs",
+    "dev": "node tools/dev/serve.mjs"
+  },
+  "dependencies": {
+    "esbuild": "0.28.2",
+    "parse5": "8.0.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0"
+  }
 }

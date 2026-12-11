@@ -1,0 +1,282 @@
+/* WordPress's own content (pages, posts, archives, WooCommerce) inside the site's frame: what the block editor and the
+   classic editor write, set in the site's type and rhythm. It reads only the site's custom properties
+   (styles/tokens.css): no colour and no typeface of its own. Loaded on WordPress's pages only, after the site's sheets;
+   the title and the breadcrumb above it are the site's own page hero. */
+
+/* ---------- The content column ---------- */
+
+.afoideli-wp {
+  padding-bottom: var(--s-block);
+  color: var(--color-text-primary);
+  font-size: var(--text-base);
+  line-height: var(--leading-body);
+}
+/* Running text keeps to the measure; blocks stand a row step apart; wide and full blocks take the page's column. */
+.afoideli-wp > * {
+  max-width: var(--layout-measure);
+}
+.afoideli-wp > * + * {
+  margin-top: var(--s-row);
+}
+.afoideli-wp > :is(.alignwide, .alignfull, .wp-block-gallery, .wp-block-columns, .wp-block-table, .wp-block-cover) {
+  max-width: none;
+}
+.afoideli-wp::after {
+  content: "";
+  display: table;
+  clear: both;
+}
+
+/* ---------- Headings: the site's card and lead steps ---------- */
+
+.afoideli-wp :where(h2, h3, h4, h5, h6) {
+  color: var(--color-text-primary);
+  text-wrap: balance;
+}
+.afoideli-wp > :where(h2, h3, h4, h5, h6) {
+  margin-top: var(--s-block);
+}
+.afoideli-wp :where(h2) {
+  font-size: var(--t-card);
+  line-height: 1.1;
+  font-weight: var(--weight-medium);
+  letter-spacing: -0.03em;
+}
+.afoideli-wp :where(h3) {
+  font-size: var(--t-lead);
+  line-height: 1.3;
+  font-weight: var(--weight-semibold);
+}
+.afoideli-wp :where(h4, h5, h6) {
+  font-size: var(--text-base);
+  line-height: var(--leading-body);
+  font-weight: var(--weight-semibold);
+}
+
+/* ---------- Text ---------- */
+
+/* Links in text are underlined (the site's rule); the site's reset takes underlines and colours off links. */
+.afoideli-wp :where(p, li, dd, dt, td, th, figcaption, blockquote, cite, .wp-block-file) a {
+  text-decoration: underline;
+  text-decoration-thickness: var(--border-hairline);
+  text-underline-offset: 0.18em;
+}
+.afoideli-wp a:hover {
+  text-decoration-thickness: var(--border-strong);
+}
+.afoideli-wp :where(strong, b) {
+  font-weight: var(--weight-semibold);
+}
+.afoideli-wp :where(small, .has-small-font-size) {
+  font-size: var(--label-size);
+}
+.afoideli-wp :where(.has-large-font-size, .is-style-lead) {
+  font-size: var(--t-lead);
+  line-height: 1.5;
+}
+
+/* Lists keep their markers, which the site's reset takes away from its own lists. */
+.afoideli-wp :where(ul, ol) {
+  padding-left: 1.25em;
+}
+.afoideli-wp :where(ul) {
+  list-style: disc;
+}
+.afoideli-wp :where(ol) {
+  list-style: decimal;
+}
+.afoideli-wp :where(li + li, li > ul, li > ol) {
+  margin-top: var(--space-1);
+}
+.afoideli-wp :where(dt) {
+  font-weight: var(--weight-semibold);
+}
+
+.afoideli-wp :where(blockquote) {
+  margin: 0;
+  padding-left: var(--space-6);
+  border-left: var(--border-hairline) solid var(--color-border-strong);
+  font-size: var(--t-lead);
+  line-height: 1.5;
+}
+.afoideli-wp :where(blockquote cite, .wp-block-pullquote cite) {
+  display: block;
+  margin-top: var(--space-2);
+  font-size: var(--label-size);
+  font-style: normal;
+  letter-spacing: var(--label-tracking);
+  text-transform: uppercase;
+  color: var(--color-text-secondary);
+}
+.afoideli-wp :where(hr, .wp-block-separator) {
+  border: 0;
+  border-top: var(--border-hairline) solid var(--color-border-subtle);
+  margin-block: var(--s-block);
+}
+.afoideli-wp :where(pre) {
+  overflow-x: auto;
+  padding: var(--space-4);
+  background: var(--color-surface-subtle);
+}
+
+/* ---------- Pictures and media ---------- */
+
+/* The site's reset draws every picture as a block that fills its frame; content pictures keep their own proportions. */
+.afoideli-wp img {
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  object-fit: fill;
+}
+.afoideli-wp :where(p, li, td) img {
+  display: inline-block;
+}
+.afoideli-wp :where(iframe, video, embed, object) {
+  max-width: 100%;
+}
+.afoideli-wp :where(figcaption, .wp-caption-text, .wp-element-caption) {
+  margin-top: var(--space-2);
+  font-size: var(--label-size);
+  line-height: 1.5;
+  color: var(--color-text-secondary);
+}
+.afoideli-wp :where(.wp-caption) {
+  max-width: 100%;
+}
+
+/* Alignment, as the editors write it. */
+.afoideli-wp .alignleft {
+  float: left;
+  max-width: 50%;
+  margin: var(--space-1) var(--gap-tight) var(--space-4) 0;
+}
+.afoideli-wp .alignright {
+  float: right;
+  max-width: 50%;
+  margin: var(--space-1) 0 var(--space-4) var(--gap-tight);
+}
+.afoideli-wp .aligncenter,
+.afoideli-wp img.aligncenter {
+  display: block;
+  margin-inline: auto;
+}
+.afoideli-wp .alignfull img,
+.afoideli-wp .alignwide img {
+  width: 100%;
+}
+@media (max-width: 760px) {
+  .afoideli-wp .alignleft,
+  .afoideli-wp .alignright {
+    float: none;
+    max-width: 100%;
+    margin: 0;
+  }
+}
+
+/* ---------- Tables ---------- */
+
+.afoideli-wp :where(table) {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.afoideli-wp :where(th, td) {
+  padding: var(--space-2) var(--space-3) var(--space-2) 0;
+  border-bottom: var(--border-hairline) solid var(--color-border-subtle);
+  text-align: left;
+  vertical-align: top;
+}
+.afoideli-wp :where(th) {
+  font-weight: var(--weight-semibold);
+}
+.afoideli-wp :where(.wp-block-table) {
+  overflow-x: auto;
+}
+
+/* ---------- Buttons and fields ---------- */
+
+/* The block editor's button is drawn as the site's text button: uppercase over a rule, no fill. */
+.afoideli-wp .wp-block-button__link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 0 0 var(--space-1);
+  border: 0;
+  border-bottom: var(--border-hairline) solid currentColor;
+  border-radius: var(--radius-none);
+  background: transparent;
+  color: inherit;
+  font-size: var(--label-size);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--label-tracking);
+  text-transform: uppercase;
+  text-decoration: none;
+}
+.afoideli-wp :where(input:not([type="checkbox"], [type="radio"], [type="submit"], [type="button"], [type="hidden"]), select, textarea) {
+  min-height: var(--size-control);
+  padding: var(--space-2) var(--space-3);
+  border: var(--border-control) solid var(--color-border-control);
+  border-radius: var(--radius-xs);
+  background: var(--color-surface-page);
+  color: var(--color-text-primary);
+}
+.afoideli-wp :where(button, input[type="submit"], input[type="button"]) {
+  min-height: var(--size-control);
+  padding: 0 var(--space-5);
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: var(--color-action-primary);
+  color: var(--color-on-action-primary);
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+}
+
+/* ---------- Lists of posts (archives, the posts page) ---------- */
+
+.afoideli-wp-entry + .afoideli-wp-entry {
+  margin-top: var(--s-block);
+  padding-top: var(--s-block);
+  border-top: var(--border-hairline) solid var(--color-border-subtle);
+}
+.afoideli-wp-entry .kicker {
+  margin-bottom: var(--space-2);
+  color: var(--color-text-secondary);
+}
+.afoideli-wp-entry h2 a:hover {
+  text-decoration: underline;
+  text-decoration-thickness: var(--border-hairline);
+  text-underline-offset: 0.18em;
+}
+.afoideli-wp-excerpt {
+  margin-top: var(--space-3);
+}
+.afoideli-wp :where(.nav-links) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  margin-top: var(--s-block);
+  font-size: var(--label-size);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--label-tracking);
+  text-transform: uppercase;
+}
+.afoideli-wp :where(.page-numbers.current) {
+  border-bottom: var(--border-strong) solid var(--color-border-strong);
+}
+.afoideli-wp-thumb img {
+  width: 100%;
+  height: auto;
+}
+
+/* WordPress's text for screen readers only (pagination headings and the like), as the site's own .ad-sr. */
+.screen-reader-text {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}

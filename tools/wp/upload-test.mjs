@@ -1,6 +1,6 @@
 // node tools/wp/upload-test.mjs: the owner's path, on a fresh test WordPress with WordPress's default theme active.
 // In wp-admin, with a browser: Appearance, Themes, Add New Theme, Upload Theme with dist/afoideli.zip, Install Now,
-// Activate; the site's pages answer; then a modified zip (version 0.1.1) uploaded over it with "Replace active with
+// Activate; the site's pages answer; then a modified zip (the same version with ".1" added) uploaded over it with "Replace active with
 // uploaded", which must take. Finally the debug log. Leaves the test WordPress running with the uploaded theme.
 import { cpSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -27,8 +27,12 @@ check("fresh WordPress: no afoideli theme, default theme active", !existsSync(th
 const modified = join(WORK, "theme-modified/afoideli");
 rmSync(join(WORK, "theme-modified"), { recursive: true, force: true });
 cpSync(THEME, modified, { recursive: true, dereference: true });
-writeFileSync(join(modified, "style.css"), readFileSync(join(modified, "style.css"), "utf8").replace("Version: 0.1.0", "Version: 0.1.1"));
-const zip2 = join(WORK, "afoideli-0.1.1.zip");
+const styleSheet = readFileSync(join(modified, "style.css"), "utf8");
+const currentVersion = styleSheet.match(/^Version: (\S+)$/mu)?.[1];
+if (currentVersion === undefined) throw new Error("style.css names no Version");
+const nextVersion = `${currentVersion}.1`;
+writeFileSync(join(modified, "style.css"), styleSheet.replace(`Version: ${currentVersion}`, `Version: ${nextVersion}`));
+const zip2 = join(WORK, "afoideli-replacement.zip");
 execFileSync("node", [join(ROOT, "tools/zip.mjs"), `--src=${modified}`, `--out=${zip2}`], { stdio: "inherit" });
 
 const browser = await chromium.launch();
@@ -71,7 +75,7 @@ timings.replace = performance.now() - replaceStarted;
 const replaced = await page.locator("#wpbody-content").innerText();
 check("replace: Theme updated successfully", replaced.includes("Theme updated successfully"), replaced.match(/Theme [a-z ]+successfully\.?|failed[^\n]*/)?.[0]);
 const installedVersion = readFileSync(join(themeDir, "style.css"), "utf8").match(/Version: (\S+)/)?.[1];
-check("replace: the installed theme is 0.1.1", installedVersion === "0.1.1", installedVersion);
+check(`replace: the installed theme is ${nextVersion}`, installedVersion === nextVersion, installedVersion);
 await page.goto(`${site.url}/wp-admin/themes.php`);
 check("replace: still active", (await page.locator(".theme.active .theme-name").innerText()).includes("Afoi Deli Floor + Bath"));
 const home = await fetch(`${site.url}/`);

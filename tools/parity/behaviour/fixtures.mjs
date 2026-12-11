@@ -15,8 +15,10 @@ const LOCK = JSON.parse(fs.readFileSync(path.join(ROOT, "site.lock.json"), "utf8
 
 /**
  * The picture store: unreachable from the test machine, so its pictures are answered with one opaque black pixel. Black,
- * so that the contained pictures' pixel tests (ContainedImage: data-light, data-cutout, data-ground) find nothing to mark
- * on either target (the theme's scripts do not run them, see the report).
+ * so that the pixel tests (ContainedImage: data-light, data-cutout, data-ground; ChipImage: data-ground, data-cutout)
+ * find nothing to mark on either target: the Node site runs them in its components, the theme in pictures.js, which
+ * reads each picture again in CORS mode. The theme-side stub answers as the store does, with
+ * Access-Control-Allow-Origin.
  */
 export const MEDIA_BASE = LOCK.mediaBase;
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYGAAAAAEAAH2FzhVAAAAAElFTkSuQmCC", "base64");
@@ -94,7 +96,10 @@ export class Site {
         return route.continue();
       });
     } else {
-      await context.route(`${media}/**`, (route) => route.fulfill({ status: 200, contentType: "image/png", body: PNG }));
+      // The store lets any origin read its pictures (pictures.js reads them in CORS mode): it says so in every answer.
+      await context.route(`${media}/**`, (route) =>
+        route.fulfill({ status: 200, contentType: "image/png", headers: { "access-control-allow-origin": "*" }, body: PNG }),
+      );
     }
   }
 

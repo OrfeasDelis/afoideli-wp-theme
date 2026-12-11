@@ -23,7 +23,7 @@ import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { MAIL_DIR, ROOT, harness } from "./lib.mjs";
+import { MAIL_DIR, ROOT, harness, startServer } from "./lib.mjs";
 import { siteMail, siteTwin } from "./enquiry-node.mjs";
 
 const wp = harness();
@@ -609,6 +609,63 @@ section("The client address without the harness's filter");
 check("REMOTE_ADDR, never X-Forwarded-For", store("address", "203.0.113.9", "198.51.100.1, 10.0.0.1") === "203.0.113.9");
 check("an IPv4 address in IPv6 form: the IPv4 address", store("address", "::ffff:203.0.113.9", "") === "203.0.113.9");
 check("not an address: unknown", store("address", "not-an-address", "") === "unknown");
+
+// ---------- the review's findings ----------
+section("Review 1: white space read in linear time, without PCRE's JIT too; a rule that cannot answer refuses");
+{
+  const ATTACK = path.join(ROOT, "tools/wp/enquiry-attack.php");
+  const attack = (args, ini = []) => JSON.parse(execFileSync("php", [...ini.flatMap((setting) => ["-d", setting]), ATTACK, ...args], { encoding: "utf8", maxBuffer: 1 << 24 }));
+  for (const [name, hex, bytes] of [
+    ["spaces", "20", 1],
+    ["no-break spaces (U+00A0)", "a0", 2],
+    ["ideographic spaces (U+3000)", "3000", 3],
+  ]) {
+    const inner = attack(["trim", hex, "250000", "inner"], ["pcre.jit=0"]);
+    check(`without JIT, "x", 250,000 inner ${name}, "x": trimmed in well under a second, nothing taken`, inner.jit === "0" && inner.ms < 250 && inner.answer === 2 + 250000 * bytes, `${inner.ms.toFixed(1)} ms, ${inner.answer}`);
+    const edges = attack(["trim", hex, "250000", "edges"], ["pcre.jit=0"]);
+    check(`without JIT, 250,000 ${name}, "x", 250,000 ${name}: "x" in well under a second`, edges.ms < 250 && edges.answer === 1, `${edges.ms.toFixed(1)} ms, ${edges.answer}`);
+  }
+  const read = attack(["read", "50000"], ["pcre.jit=0"]);
+  check(
+    "without JIT, the review's request (name, email, phone, area and message each x, 50,000 spaces, x) is read in well under a second: five fields too long",
+    read.ms < 250 && JSON.stringify(read.answer) === JSON.stringify({ name: "long", email: "long", phone: "long", area: "long", message: "long" }),
+    `${read.ms.toFixed(1)} ms, ${JSON.stringify(read.answer)}`,
+  );
+  const open = attack(["problem", "phone", JSON.stringify(`x\n${" ".repeat(20000)}x`)], ["pcre.jit=0", "pcre.backtrack_limit=20000"]);
+  check("with backtrack_limit 20,000, the review's phone (a line break, 20,002 characters), which passed, is too long", open.answer === "long", JSON.stringify(open.answer));
+  const closed = attack(["problem", "phone", JSON.stringify(`x${" ".repeat(5000)}`)], ["pcre.jit=0", "pcre.backtrack_limit=1000"]);
+  check("with backtrack_limit 1,000, a rule that cannot give its answer refuses the request, never passes the field", closed.answer === "refused", JSON.stringify(closed.answer));
+
+  // Through the route, on the server restarted without JIT: the review's 250 KB request held a worker 80.6 s.
+  const filler = `x${" ".repeat(50000)}x`;
+  try {
+    process.env.AFD_WP_PHP_INI = "pcre.jit=0";
+    await startServer();
+    const started = Date.now();
+    const review = await send(form({ fields: { name: filler, email: filler, phone: filler, area: filler, message: filler } }));
+    const ms = Date.now() - started;
+    check(
+      "through the route without JIT: the review's 250 KB request answered at once, five fields too long, nothing sent",
+      ms < 3000 && review.json?.outcome === "invalid" && review.json.problems?.length === 5 && review.json.problems.every((entry) => entry.problem === "long") && review.mails.length === 0,
+      `${ms} ms, ${JSON.stringify(review.json)}`,
+    );
+    process.env.AFD_WP_PHP_INI = "pcre.jit=0,pcre.backtrack_limit=20000";
+    await startServer();
+    const phone = await send(form({ fields: { phone: `x\n${" ".repeat(20000)}x` } }));
+    check(
+      "through the route with backtrack_limit 20,000: the review's phone with a line break is refused as too long, nothing sent",
+      phone.json?.outcome === "invalid" && JSON.stringify(phone.json.problems) === JSON.stringify([{ field: "phone", problem: "long" }]) && phone.mails.length === 0,
+      JSON.stringify(phone.json),
+    );
+    process.env.AFD_WP_PHP_INI = "pcre.jit=0,pcre.backtrack_limit=1000";
+    await startServer();
+    const unreadable = await send(form({ fields: { phone: `x${" ".repeat(5000)}` } }));
+    check("through the route with backtrack_limit 1,000: a request a rule cannot read is refused whole, nothing sent", unreadable.json?.outcome === "refused" && unreadable.json.entered === undefined && unreadable.mails.length === 0, JSON.stringify(unreadable.json));
+  } finally {
+    delete process.env.AFD_WP_PHP_INI;
+    await startServer();
+  }
+}
 
 // ---------- without scripts ----------
 section("The form posted without scripts: never sent, never silently");

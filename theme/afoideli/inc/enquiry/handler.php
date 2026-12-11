@@ -60,7 +60,8 @@ function afoideli_enquiry_mail_takes( $read ) {
 }
 
 /**
- * Handles one enquiry.
+ * Handles one enquiry: the steps below, and a request whose text a pattern cannot read (inc/enquiry/rules.php:
+ * Afoideli_Enquiry_Unreadable, a PCRE error) refused whole, never passed.
  *
  * @param array  $pairs   The request's pairs, in order (afoideli_enquiry_parse_body()).
  * @param string $address The client address (afoideli_enquiry_client_address()).
@@ -68,6 +69,23 @@ function afoideli_enquiry_mail_takes( $read ) {
  * @return array { outcome, problems?, token?, sent?, entered? }
  */
 function afoideli_enquiry_handle( $pairs, $address, $now ) {
+	try {
+		return afoideli_enquiry_steps( $pairs, $address, $now );
+	} catch ( Afoideli_Enquiry_Unreadable $error ) {
+		return array( 'outcome' => 'refused' );
+	}
+}
+
+/**
+ * The steps of one enquiry, in the order of lib/mail/enquiry.ts.
+ *
+ * @param array  $pairs   The request's pairs, in order.
+ * @param string $address The client address.
+ * @param int    $now     The milliseconds.
+ * @return array { outcome, problems?, token?, sent?, entered? }
+ * @throws Afoideli_Enquiry_Unreadable When a pattern cannot read the request's text.
+ */
+function afoideli_enquiry_steps( $pairs, $address, $now ) {
 	$entered = array( 'entered' => true );
 	if ( ! afoideli_enquiry_from_address( $address, $now ) ) {
 		return array( 'outcome' => 'limited' ) + $entered;
@@ -152,8 +170,9 @@ function afoideli_enquiry_handle( $pairs, $address, $now ) {
 	$mail_request          = $request;
 	$mail_request['items'] = $items;
 	$text                  = afoideli_enquiry_text( $mail_request, null === $page ? null : $page['href'], $site, afoideli_home(), $now );
-	// MIME's canonical line breaks, as the Node site's message is written (lib/mail/message.ts).
-	$text = (string) preg_replace( '/\r\n|\r|\n/', "\r\n", $text );
+	// MIME's canonical line breaks, as the Node site's message is written (lib/mail/message.ts); no pattern, so nothing
+	// can fail into an empty text.
+	$text = str_replace( "\n", "\r\n", str_replace( array( "\r\n", "\r" ), "\n", $text ) );
 	if ( ! afoideli_enquiry_send( $recipients, afoideli_enquiry_subject( $request['type'], $site ), $text, $request['email'], $site ) ) {
 		return array(
 			'outcome' => 'failed',

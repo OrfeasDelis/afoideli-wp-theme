@@ -53,14 +53,19 @@ export async function answering(url) {
   }
 }
 
-/** Starts PHP's built-in server for the harness, in its own process group, and waits until it answers. */
+/**
+ * Starts PHP's built-in server for the harness, in its own process group, and waits until it answers. AFD_WP_PHP_INI
+ * adds PHP settings for a test, comma-separated (`pcre.jit=0,pcre.backtrack_limit=20000`).
+ */
 export async function startServer() {
   const state = harness();
   if (existsSync(PID_FILE)) await stopServer();
   const out = openSync(SERVER_LOG, "a");
+  const extra = (process.env.AFD_WP_PHP_INI ?? "").split(",").filter((setting) => /^[a-z_.]+=[^,]*$/u.test(setting)).flatMap((setting) => ["-d", setting]);
   const child = spawn(
     "php",
     [
+      ...extra,
       "-d", "opcache.enable=1",
       "-d", "opcache.enable_cli=1",
       "-d", "memory_limit=128M",

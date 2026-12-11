@@ -46,7 +46,11 @@ function afoideli_enquiry_normalize_address( $text ) {
 	if ( ! is_string( $text ) || ! afoideli_enquiry_is_utf8( $text ) ) {
 		return null;
 	}
-	$lower = strtolower( afoideli_enquiry_js_trim( $text ) );
+	try {
+		$lower = strtolower( afoideli_enquiry_js_trim( $text ) );
+	} catch ( Afoideli_Enquiry_Unreadable $error ) {
+		return null;
+	}
 	if ( strlen( $lower ) > 45 || str_contains( $lower, '%' ) ) {
 		return null;
 	}

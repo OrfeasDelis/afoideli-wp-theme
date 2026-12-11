@@ -175,14 +175,18 @@ function afoideli_enquiry_text( $request, $page, $site, $origin, $now ) {
  * @return string[]|null
  */
 function afoideli_enquiry_parse_recipients( $value ) {
-	if ( ! is_string( $value ) || ! afoideli_enquiry_is_utf8( $value ) || '' === afoideli_enquiry_js_trim( $value ) ) {
-		return null;
-	}
-	$list = array_map( 'afoideli_enquiry_js_trim', explode( ',', $value ) );
-	foreach ( $list as $address ) {
-		if ( ! afoideli_enquiry_is_email( $address ) ) {
+	try {
+		if ( ! is_string( $value ) || ! afoideli_enquiry_is_utf8( $value ) || '' === afoideli_enquiry_js_trim( $value ) ) {
 			return null;
 		}
+		$list = array_map( 'afoideli_enquiry_js_trim', explode( ',', $value ) );
+		foreach ( $list as $address ) {
+			if ( ! afoideli_enquiry_is_email( $address ) ) {
+				return null;
+			}
+		}
+	} catch ( Afoideli_Enquiry_Unreadable $error ) {
+		return null;
 	}
 	if ( count( $list ) > AFOIDELI_ENQUIRY_MAX_RECIPIENTS || count( array_unique( array_map( 'strtolower', $list ) ) ) !== count( $list ) ) {
 		return null;
@@ -235,7 +239,7 @@ function afoideli_enquiry_recipients() {
 	$admin = get_option( 'admin_email', '' );
 	return array(
 		'source' => 'admin',
-		'to'     => is_string( $admin ) && afoideli_enquiry_is_email( $admin ) ? afoideli_enquiry_mailable( array( $admin ) ) : null,
+		'to'     => is_string( $admin ) ? afoideli_enquiry_mailable( afoideli_enquiry_parse_recipients( $admin ) ) : null,
 	);
 }
 
@@ -259,7 +263,12 @@ function afoideli_enquiry_send( $to, $subject, $text, $reply_to, $site ) {
 	 * @param string $name The name.
 	 */
 	$name = apply_filters( 'afoideli_enquiry_from_name', (string) $site['sender'] );
-	$name = is_string( $name ) && afoideli_enquiry_is_utf8( $name ) && '' !== $name && ! afoideli_enquiry_has_unsendable( $name, false ) ? $name : (string) $site['sender'];
+	try {
+		$usable = is_string( $name ) && afoideli_enquiry_is_utf8( $name ) && '' !== $name && ! afoideli_enquiry_has_unsendable( $name, false );
+	} catch ( Afoideli_Enquiry_Unreadable $error ) {
+		$usable = false;
+	}
+	$name = $usable ? $name : (string) $site['sender'];
 	/**
 	 * Filters the address the enquiry's email comes from. Empty (the default) leaves WordPress's own (wp_mail_from), the
 	 * address an SMTP plugin or the host sends from. An address the mail account may not send from is often refused.
@@ -267,7 +276,11 @@ function afoideli_enquiry_send( $to, $subject, $text, $reply_to, $site ) {
 	 * @param string $address The address, or "".
 	 */
 	$from = apply_filters( 'afoideli_enquiry_from', '' );
-	$from = is_string( $from ) && afoideli_enquiry_is_email( $from ) ? $from : '';
+	try {
+		$from = is_string( $from ) && afoideli_enquiry_is_email( $from ) ? $from : '';
+	} catch ( Afoideli_Enquiry_Unreadable $error ) {
+		$from = '';
+	}
 
 	$set_name = static function () use ( $name ) {
 		return $name;

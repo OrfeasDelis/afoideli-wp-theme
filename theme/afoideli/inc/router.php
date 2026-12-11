@@ -241,11 +241,11 @@ function afoideli_parse_request( $parse, $wp, $extra = '' ) {
 		afoideli_route_state( array( 'broken' => true ) );
 		return $parse;
 	}
-	$readonly = in_array( afoideli_request_method(), array( 'GET', 'HEAD' ), true );
+	$safe_method = in_array( afoideli_request_method(), array( 'GET', 'HEAD' ), true );
 
 	// A search form of WordPress's submits ?s= to the language's home: it goes to the site's search page.
 	$terms = isset( $_GET['s'] ) && is_string( $_GET['s'] ) ? sanitize_text_field( wp_unslash( $_GET['s'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-	if ( $readonly && '/' === $request['key'] && '' !== $terms ) {
+	if ( $safe_method && '/' === $request['key'] && '' !== $terms ) {
 		afoideli_route_state( array( 'redirect' => afoideli_search_url( $request['lang'], $terms ), 'status' => 302 ) );
 		$wp->query_vars = array();
 		return false;
@@ -253,7 +253,7 @@ function afoideli_parse_request( $parse, $wp, $extra = '' ) {
 	if ( afoideli_wordpress_query_requested( $wp ) ) {
 		return $parse;
 	}
-	if ( $readonly ) {
+	if ( $safe_method ) {
 		$redirects = afoideli_redirects();
 		if ( isset( $redirects[ $request['site_path'] ] ) ) {
 			afoideli_route_state( array( 'redirect' => afoideli_redirect_address( $redirects[ $request['site_path'] ], $request['query'] ) ) );
@@ -280,7 +280,7 @@ function afoideli_parse_request( $parse, $wp, $extra = '' ) {
 
 	$wp->query_vars = array();
 	$wp->request    = trim( $request['rel'], '/' );
-	if ( $readonly && ! afoideli_is_canonical( $request ) ) {
+	if ( $safe_method && ! afoideli_is_canonical( $request ) ) {
 		afoideli_route_state( array( 'redirect' => afoideli_redirect_address( $request['site_path'], $request['query'] ) ) );
 		return false;
 	}

@@ -47,7 +47,7 @@ dist/                     built zips, ignored
 | --- | --- |
 | `manifest.json` | `{ format: 1, site: {commit, stage}, built, mediaBase, langs: ["el","en"], htmlClass, css: [{id, file}], fonts: [file…], counts: {el, en}, files: {name: {bytes, sha256}} }` |
 | `pages-el.pack`, `pages-en.pack` | Page records, concatenated |
-| `pages-el.idx.php`, `pages-en.idx.php` | `<?php return [ '<key>' => [offset, length], … ];` |
+| `pages-el.idx.php`, `pages-en.idx.php` | `<?php defined( 'ABSPATH' ) || exit; return [ '<key>' => [offset, length], … ];`, one entry a line (every PHP file of the pack begins with that guard: asked for directly over HTTP it runs nothing; a command-line reader defines ABSPATH first) |
 | `frags.pack`, `frags.idx.php` | Shared HTML fragments by id (`sha1` of the fragment, first 16 hex) |
 | `shell-el.json`, `shell-en.json` | Data of frame components that is the same on every page (menu, search settings…): `{ "<IslandName>": <props> }` |
 | `messages-el.json`, `messages-en.json` | The site's interface words (`messages/*.json`) |
@@ -55,7 +55,7 @@ dist/                     built zips, ignored
 | `search-cards-el.json`, `search-cards-en.json` | The card the results page (`/search?q=`) draws for each search-list entry: `{ format: 1, version, lang, cards: { "<entry href>": { kind, html, item? } } }`, `html` in pack form, `item` its save toggle's props (site forms) |
 | `redirects.json` | `[{from, to}]` site paths: `content/site/redirects.json` plus every internal redirect the crawl met |
 | `enquiry.json` | What the enquiry's email writes beside the visitor's words (section 6.1): `{ format: 1, version, sender, consent: {el, en}, showrooms: {id: Greek name}, categories: {el: {id: label}, en: {…}}, mail: { words, date: { parts, months } } }`, from the site's own code |
-| `enquiry-pages.php`, `enquiry-selections.php` | Every address the site's lookup of a page or an item answers (`sitePage`, `components/pages/enquiry-pages.ts`): `<?php return [ '<Greek address, its query's keys in name order>' => [label\|null(, the address the site writes)], … ];`, the records' pages and the site's own pages in the first, every exact tile and configurator selection in the second. Read only by an enquiry |
+| `enquiry-pages.php`, `enquiry-selections.php` | Every address the site's lookup of a page or an item answers (`sitePage`, `components/pages/enquiry-pages.ts`): `<?php defined( 'ABSPATH' ) || exit; return [ '<Greek address, its query's keys in name order>' => [label\|null(, the address the site writes)], … ];`, the records' pages and the site's own pages in the first, every exact tile and configurator selection in the second. Read only by an enquiry |
 
 A record in a `.pack` is the raw DEFLATE (`zlib.deflateRawSync`, PHP `gzinflate`) of UTF-8 JSON; in `frags.pack` that JSON is the fragment's HTML as one string. Offsets and lengths are bytes.
 

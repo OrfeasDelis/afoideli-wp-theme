@@ -7,6 +7,9 @@
  * Usage: php tools/export/verify-pack.php theme/afoideli/data
  */
 
+// The pack's PHP files run only where WordPress (or a reader like this one) has defined ABSPATH.
+define( 'ABSPATH', __DIR__ . '/' );
+
 $dir      = rtrim( $argv[1] ?? '', '/' );
 $started  = microtime( true );
 $problems = array();

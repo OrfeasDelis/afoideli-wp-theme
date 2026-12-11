@@ -5,7 +5,7 @@
 // post with its tokens resolved as SPEC.md says. Then the redirects, the Not found page of each language, WordPress's own
 // page, English page and post in the frame, wp-admin's login and Themes screen, the admin bar, the REST API, the
 // search and the feed. Exits 1 if any check fails.
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { inflateRawSync } from "node:zlib";
 import { PASSWORD_FILE, THEME, harness } from "./lib.mjs";
@@ -211,6 +211,13 @@ const postNonCanonical = await get(other, { method: "POST", body: "a=1", headers
 check("POST to a pack page's other form: the page, 200, no redirect", postNonCanonical.status === 200, String(postNonCanonical.status));
 const head = await fetch(canonical, { method: "HEAD" });
 check("HEAD on a pack page: 200", head.status === 200, String(head.status));
+
+// The pack's PHP files (the indexes and the enquiry's lookup) run nothing when asked for directly: each begins with
+// defined( 'ABSPATH' ) || exit;
+for (const name of readdirSync(DATA).filter((file) => file.endsWith(".php")).sort()) {
+  const direct = await get(`${THEME_URL}/data/${name}`);
+  check(`data/${name} asked for directly: an empty answer`, direct.text === "" && direct.status < 500, `${direct.status}, ${direct.text.length} bytes`);
+}
 
 const failed = results.filter((result) => !result.ok);
 console.log(`\n${results.length - failed.length}/${results.length} checks passed (${compared} pack pages compared body for body)`);

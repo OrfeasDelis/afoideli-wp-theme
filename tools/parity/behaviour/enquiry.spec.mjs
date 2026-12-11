@@ -95,6 +95,11 @@ const LANGS = [
 
 test.use({ reducedMotion: "reduce", viewport: { width: 1440, height: 900 } });
 
+// The picture store cannot be reached from the test machine: its pictures are answered here, as in the comparisons.
+test.beforeEach(async ({ page, site }) => {
+  await site.stubPictures(page.context());
+});
+
 for (const [lang, prefix] of LANGS) {
   test(`${lang}: a record's band is compact: closed, the four types; a type opens its fields`, async ({ page, site }) => {
     await visitor(page);

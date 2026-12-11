@@ -123,3 +123,75 @@ function afoideli_enquiry_admin_notice() {
 	<?php
 }
 add_action( 'admin_notices', 'afoideli_enquiry_admin_notice' );
+
+/** The headers a proxy or CDN in front of a site writes with the visitor's address. */
+const AFOIDELI_ENQUIRY_FORWARDING = array( 'HTTP_X_FORWARDED_FOR', 'HTTP_FORWARDED', 'HTTP_X_REAL_IP', 'HTTP_CF_CONNECTING_IP', 'HTTP_TRUE_CLIENT_IP' );
+
+/**
+ * Whether a request shows the site reached through a proxy that the enquiry's limits do not see past: REMOTE_ADDR is a
+ * private or loopback address, or a forwarding header is present, while nothing is hooked to
+ * afoideli_enquiry_client_address. Never on a local preview (WP_ENVIRONMENT_TYPE local or development, or a home at
+ * localhost, *.local or *.test), where REMOTE_ADDR is always the machine's own. Reads only.
+ *
+ * @param array  $server      $_SERVER, or what a test gives.
+ * @param string $home        The site's home address.
+ * @param string $environment wp_get_environment_type().
+ * @param bool   $hooked      Whether something is hooked to afoideli_enquiry_client_address.
+ * @return string|null What shows it ("REMOTE_ADDR 10.0.0.5", "X-Forwarded-For"), or null.
+ */
+function afoideli_enquiry_proxy_sign( $server, $home, $environment, $hooked ) {
+	if ( $hooked || in_array( $environment, array( 'local', 'development' ), true ) ) {
+		return null;
+	}
+	$host = strtolower( (string) wp_parse_url( $home, PHP_URL_HOST ) );
+	if ( '' === $host || 'localhost' === $host || str_ends_with( $host, '.localhost' ) || str_ends_with( $host, '.local' ) || str_ends_with( $host, '.test' ) || '127.0.0.1' === $host || '[::1]' === $host ) {
+		return null;
+	}
+	foreach ( AFOIDELI_ENQUIRY_FORWARDING as $header ) {
+		if ( isset( $server[ $header ] ) && '' !== $server[ $header ] ) {
+			return str_replace( '_', '-', ucwords( strtolower( substr( $header, 5 ) ), '_' ) );
+		}
+	}
+	$remote = isset( $server['REMOTE_ADDR'] ) ? (string) $server['REMOTE_ADDR'] : '';
+	if ( false !== filter_var( $remote, FILTER_VALIDATE_IP ) && false === filter_var( $remote, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE ) ) {
+		return 'REMOTE_ADDR ' . $remote;
+	}
+	return null;
+}
+
+/**
+ * Tells administrators, on the dashboard and on Settings, General, when their own request shows the site reached
+ * through a proxy that the enquiry's limits count as one visitor (afoideli_enquiry_proxy_sign()). Stores nothing.
+ */
+function afoideli_enquiry_proxy_notice() {
+	if ( ! current_user_can( 'manage_options' ) ) {
+		return;
+	}
+	$screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
+	if ( null === $screen || ! in_array( $screen->id, array( 'dashboard', 'options-general' ), true ) ) {
+		return;
+	}
+	$sign = afoideli_enquiry_proxy_sign( $_SERVER, home_url(), wp_get_environment_type(), false !== has_filter( 'afoideli_enquiry_client_address' ) ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- read, only a header's name or the address is printed, escaped.
+	if ( null !== $sign ) {
+		afoideli_enquiry_proxy_notice_print( $sign );
+	}
+}
+
+/**
+ * Prints the proxy notice.
+ *
+ * @param string $sign What shows the proxy.
+ */
+function afoideli_enquiry_proxy_notice_print( $sign ) {
+	?>
+<div class="notice notice-warning">
+	<p><strong><?php esc_html_e( 'Afoi Deli: the enquiry forms may close for every visitor.', 'afoideli' ); ?></strong>
+	<?php
+	/* translators: %s: what shows the proxy, such as "X-Forwarded-For" or "REMOTE_ADDR 10.0.0.5". */
+	echo esc_html( sprintf( __( 'This site is reached through a proxy or a CDN (%s): WordPress sees the proxy\'s address for every visitor, so the forms\' limits (5 enquiries in 10 minutes from one address) count all visitors as one, and the forms can close for everyone for up to a day.', 'afoideli' ), $sign ) );
+	?>
+	<?php esc_html_e( 'A developer must give each visitor\'s own address with the filter afoideli_enquiry_client_address, from the header the proxy alone sets (see the theme\'s readme.txt).', 'afoideli' ); ?></p>
+</div>
+	<?php
+}
+add_action( 'admin_notices', 'afoideli_enquiry_proxy_notice' );

@@ -17,6 +17,8 @@
  *   php tools/wp/enquiry-store.php <wp-dir> get <option>                an option's value
  *   php tools/wp/enquiry-store.php <wp-dir> address <remote> <forwarded> the client address the theme counts, without the
  *        harness's filter (tools/wp/mu-mail.php): REMOTE_ADDR and X-Forwarded-For as given
+ *   php tools/wp/enquiry-store.php <wp-dir> proxy <json>                the proxy notice's answer for a request (server, home,
+ *        environment, hooked): JSON { sign, notice: the HTML it prints }
  *   php tools/wp/enquiry-store.php <wp-dir> lock                        JSON: where the enquiry's lock is kept, whether it can
  *        be (the administrators' notice), and the path the theme's first version used in the temporary folder
  *
@@ -89,6 +91,20 @@ switch ( $argv[2] ?? '' ) {
 		break;
 	case 'get':
 		echo wp_json_encode( get_option( $argv[3], null ) ), "\n";
+		break;
+	case 'proxy':
+		$case = json_decode( $argv[3], true );
+		$sign = afoideli_enquiry_proxy_sign( $case['server'], $case['home'], $case['environment'], $case['hooked'] );
+		ob_start();
+		if ( null !== $sign ) {
+			afoideli_enquiry_proxy_notice_print( $sign );
+		}
+		echo wp_json_encode(
+			array(
+				'sign'   => $sign,
+				'notice' => ob_get_clean(),
+			)
+		), "\n";
 		break;
 	case 'lock':
 		echo wp_json_encode(

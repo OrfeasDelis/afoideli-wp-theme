@@ -24,7 +24,7 @@ import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
-import { MAIL_DIR, ROOT, harness, startServer } from "./lib.mjs";
+import { MAIL_DIR, PASSWORD_FILE, ROOT, harness, startServer } from "./lib.mjs";
 import { siteMail, siteTwin } from "./enquiry-node.mjs";
 
 const wp = harness();
@@ -868,6 +868,32 @@ section("Review 5: the early refusal of a large body sees the route and the meth
   check("a plain GET to the send route is still no route (404), not refused early", plainGet.status === 404, String(plainGet.status));
 }
 
+section("Review 7: administrators are told when a proxy hides the visitors, never on a local preview; nothing stored");
+{
+  const proxy = (server, { home = "https://afoideli.gr", environment = "production", hooked = false } = {}) => JSON.parse(store("proxy", JSON.stringify({ server, home, environment, hooked })));
+  const quiet = snapshot();
+  const cases = [
+    ["a public address, no forwarding header", { REMOTE_ADDR: "203.0.113.9" }, {}, null],
+    ["a private address (10.0.0.5)", { REMOTE_ADDR: "10.0.0.5" }, {}, "REMOTE_ADDR 10.0.0.5"],
+    ["the loopback address", { REMOTE_ADDR: "127.0.0.1" }, {}, "REMOTE_ADDR 127.0.0.1"],
+    ["IPv6 loopback", { REMOTE_ADDR: "::1" }, {}, "REMOTE_ADDR ::1"],
+    ["a public address with X-Forwarded-For", { REMOTE_ADDR: "203.0.113.9", HTTP_X_FORWARDED_FOR: "198.51.100.7" }, {}, "X-Forwarded-For"],
+    ["a public address with CF-Connecting-IP", { REMOTE_ADDR: "203.0.113.9", HTTP_CF_CONNECTING_IP: "198.51.100.7" }, {}, "Cf-Connecting-Ip"],
+    ["behind a proxy, the filter hooked", { REMOTE_ADDR: "10.0.0.5" }, { hooked: true }, null],
+    ["behind a proxy, WP_ENVIRONMENT_TYPE local", { REMOTE_ADDR: "127.0.0.1" }, { environment: "local" }, null],
+    ["behind a proxy, WP_ENVIRONMENT_TYPE development", { REMOTE_ADDR: "127.0.0.1" }, { environment: "development" }, null],
+    ["the Local app's preview (home afoideli.local)", { REMOTE_ADDR: "127.0.0.1" }, { home: "http://afoideli.local" }, null],
+    ["a home at localhost", { REMOTE_ADDR: "127.0.0.1" }, { home: "http://localhost:10003" }, null],
+    ["a home at a .test name", { REMOTE_ADDR: "127.0.0.1", HTTP_X_FORWARDED_FOR: "1.2.3.4" }, { home: "https://afoideli.test" }, null],
+  ];
+  for (const [name, server, options, sign] of cases) {
+    const answer = proxy(server, options);
+    check(`proxy notice, ${name}: ${sign === null ? "none" : "shown"}`, answer.sign === sign && (sign === null ? answer.notice === "" : answer.notice.includes("afoideli_enquiry_client_address") && answer.notice.includes("notice-warning")), JSON.stringify(answer.sign));
+  }
+  const loud = snapshot();
+  check("the notice stores nothing", JSON.stringify(quiet) === JSON.stringify(loud));
+}
+
 // ---------- without scripts ----------
 section("The form posted without scripts: never sent, never silently");
 {
@@ -912,6 +938,17 @@ section("The database: only the enquiry's transients");
   check("none of them autoloaded", rows.length > 0 && rows.every((row) => ["off", "no"].includes(row.autoload)), `${rows.length} rows, ${[...new Set(rows.map((row) => row.autoload))].join(",")}`);
   console.log(`  ${rows.length} rows of the enquiry's transients at the end (each expires within a day), removed`);
   store("clear");
+}
+
+// After the database's check: a visit to wp-admin makes WordPress write its own options (update checks, a draft).
+section("Review 7, in wp-admin");
+{
+  // On this harness (WP_ENVIRONMENT_TYPE local, home at localhost) the dashboard shows no such notice.
+  const login = await fetch(`${wp.url}/wp-login.php`, { method: "POST", redirect: "manual", headers: { "Content-Type": "application/x-www-form-urlencoded", Cookie: "wordpress_test_cookie=WP%20Cookie%20check" }, body: new URLSearchParams({ log: "admin", pwd: fs.readFileSync(PASSWORD_FILE, "utf8").trim(), "wp-submit": "Log In", testcookie: "1" }) });
+  await login.arrayBuffer();
+  const cookies = login.headers.getSetCookie().map((cookie) => cookie.split(";")[0]).join("; ");
+  const dashboard = await (await fetch(`${wp.url}/wp-admin/`, { headers: { Cookie: cookies } })).text();
+  check("the local preview's dashboard: no proxy notice", dashboard.includes("wpbody-content") && !dashboard.includes("may close for every visitor"), String(dashboard.length));
 }
 
 twin.stop();

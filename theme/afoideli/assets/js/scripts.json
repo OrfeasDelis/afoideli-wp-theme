@@ -9,6 +9,7 @@
     "SheetStage": ["gen/parts.js", "parts.js", "gen/sheet.js", "sheet.js"],
     "SheetOptions": ["gen/parts.js", "parts.js", "gen/sheet.js", "sheet.js"],
     "SheetAxes": ["gen/parts.js", "parts.js", "gen/sheet.js", "sheet.js"],
+    "HeadGallery": ["gen/parts.js", "parts.js"],
     "SectionNav": ["gen/parts.js", "parts.js", "gen/collection.js", "collection.js"],
     "TileTabs": ["gen/parts.js", "parts.js", "gen/collection.js", "collection.js"],
     "TileColours": ["gen/parts.js", "parts.js", "gen/collection.js", "collection.js"],

@@ -1283,12 +1283,17 @@
   function start() {
     initFrame();
     for (const button of d.querySelectorAll('[data-afd="SaveToggle"]')) saveToggle(button, island(button));
-    // Words are fetched at the visitor's first sign of use, so that the first click finds them.
+    // Words are fetched at the visitor's first sign of use, so that the first click finds them, and otherwise once the
+    // page has loaded and the browser is idle: the Node site has its words in the page, so a first action there never
+    // waits for them, and here the page families draw a first change only once they have them.
     const early = () => {
       for (const type of ["pointerover", "focusin", "touchstart", "keydown"]) d.removeEventListener(type, early, true);
       messages().catch(() => undefined);
     };
     for (const type of ["pointerover", "focusin", "touchstart", "keydown"]) d.addEventListener(type, early, { capture: true, passive: true });
+    const whenIdle = () => (typeof w.requestIdleCallback === "function" ? w.requestIdleCallback(early, { timeout: 2000 }) : w.setTimeout(early, 200));
+    if (d.readyState === "complete") whenIdle();
+    else w.addEventListener("load", whenIdle, { once: true });
     if (store !== null) {
       store.subscribe(() => withWords(renderSaved));
       store.load();

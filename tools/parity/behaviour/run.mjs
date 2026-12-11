@@ -8,16 +8,18 @@ import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { serverEnv } from "../../export/lib/common.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const ORACLE_DIR = path.join(ROOT, ".work", "oracle");
 const WORK = path.join(ROOT, ".work", "behaviour");
-const LOCK = JSON.parse(fs.readFileSync(path.join(ROOT, "site.lock.json"), "utf8"));
 const ORACLE_PORT = Number(process.env.AFD_ORACLE_PORT ?? 3204);
 const DEV_PORT = Number(process.env.AFD_DEV_PORT ?? 3205);
 const ORACLE = `http://localhost:${ORACLE_PORT}`;
 const DEV = `http://localhost:${DEV_PORT}`;
-const ENV = { ...process.env, MEDIA_BASE_URL: LOCK.mediaBase, NEXT_TELEMETRY_DISABLED: "1" };
+// The oracle runs as the exporter's servers do (tools/export/lib/common.mjs, serverEnv): with the mail settings that
+// make the site draw the sending form, the one the pack holds. Their values reach no one.
+const ENV = { ...process.env, ...serverEnv() };
 
 const log = (...args) => console.log(`[behaviour ${new Date().toISOString().slice(11, 19)}]`, ...args);
 

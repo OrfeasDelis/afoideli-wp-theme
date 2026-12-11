@@ -83,7 +83,7 @@ export function serialiseInPage(selectors) {
     const id = node.id ? `#${canon(node.id)}` : "";
     const label = node.getAttribute("aria-label");
     const href = node.getAttribute("href");
-    return `${node.localName}${id}${node.className && typeof node.className === "string" ? `.${node.className.trim().split(/\s+/u).join(".")}` : ""}${label ? `[aria-label="${label}"]` : ""}${href ? `[href="${link(href)}"]` : ""} «${(node.textContent ?? "").trim().slice(0, 60)}»`;
+    return `${node.localName}${id}${node.className && typeof node.className === "string" ? `.${node.className.trim().split(/\s+/u).join(".")}` : ""}${label ? `[aria-label="${label}"]` : ""}${href ? `[href="${canon(link(href))}"]` : ""} «${(node.textContent ?? "").trim().slice(0, 60)}»`;
   };
   return {
     roots,

@@ -11,7 +11,7 @@ The Afoi Deli website served from WordPress: the site's pages come ready-made fr
 
 == Description ==
 
-Every page of the Afoi Deli website (the Node site, OrfeasDelis/afoideli-web) is exported, in Greek and in English, into the theme's data folder: the pack. The theme answers each address of the site from the pack, with the site's own markup, stylesheets and fonts, and adds what WordPress needs around it: routing, head tags, and the frame for WordPress's own pages.
+Every page of the Afoi Deli website (its Node build) is exported, in Greek and in English, into the theme's data folder: the pack. The theme answers each address of the site from the pack, with the site's own markup, stylesheets and fonts, and adds what WordPress needs around it: routing, head tags, and the frame for WordPress's own pages.
 
 * Greek pages are at the root, English pages under /en/, at the same addresses as on the Node site (with a trailing slash when the permalink setting ends in one, as WordPress's default does).
 * WordPress's own pages, posts and archives are printed between the site's header and footer, with their title set as the site sets a page of text.

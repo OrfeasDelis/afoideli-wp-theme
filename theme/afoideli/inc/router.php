@@ -4,16 +4,19 @@
  * WordPress parses it or queries the database.
  *
  * 1. The path is taken relative to the site's home path; /en or /en/… is English, anything else Greek. Paths under
- *    /wp-, wp-admin, REST, AJAX, cron, XML-RPC and requests that name a WordPress query variable (?p=, ?page_id=,
- *    ?preview=, ?s=, ?feed=, ?rest_route=, a plugin's own…) are left to WordPress untouched.
- * 2. A path in redirects.json answers 301 to its target (GET and HEAD).
+ *    /wp-, wp-admin, REST, AJAX, cron and XML-RPC are left to WordPress untouched. WordPress's search (?s=) on a
+ *    language's home goes to the site's search page (302); a request that names another of WordPress's public query
+ *    variables (?p=, ?page_id=, ?preview=, ?feed=, ?rest_route=, a plugin's own…) is WordPress's.
+ * 2. A path in redirects.json answers 301 to its target (GET and HEAD), query kept.
  * 3. A key of the language's index is a pack page: WordPress's own parsing and its main query are skipped, the answer
  *    is 200 and views/pack-page.php prints the record. An address not in its canonical form answers 301 to it (GET
  *    and HEAD), query kept. Other methods (a form posted back to the page) get the page as GET does, never a redirect
  *    that would drop their body.
  * 4. Anything else is WordPress's: pages, posts, WooCommerce, printed in the frame of /__frame; what WordPress cannot
- *    find is 404.php, which prints /__not-found.
+ *    find is 404.php, which prints /__not-found. With "Plain" permalinks, where WordPress reads no path, an address
+ *    other than the home is Not found.
  *
+ * When the pack, or a language's index, cannot be read, pages answer 503 with a plain notice (inc/render.php).
  * No rewrite rule is involved, so nothing is written to the database and nothing needs flushing.
  *
  * @package afoideli

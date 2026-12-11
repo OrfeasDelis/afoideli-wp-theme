@@ -93,9 +93,10 @@ every request, and the same as the oracle's warm answers; `verify.mjs` fetches t
 
 parse5 parses the page with source locations and **every change is a splice** into the text Node sent; nothing is
 re-serialised. So the bytes no rule touches are exactly the oracle's: React's attribute spelling (`srcSet`,
-`hrefLang`, `charSet`), `&quot;` in text, U+00A0 as a raw character, `/>` on void elements. (Serialising with parse5
-would have normalised exactly those: lower-case attribute names, `"` and `'` unescaped in text and attributes, U+00A0
-as `&nbsp;`, `<`/`>` in attributes per the serialisation algorithm.)
+`hrefLang`, `charSet`), `&quot;` in text, U+00A0 as a raw character, `/>` on void elements. (Measured on five oracle bodies: parse →
+serialise with parse5 is never byte-identical. It lower-cases React's attribute names (`srcSet`, `hrefLang`,
+`noValidate`, `encType`…), drops the `/` of void elements, writes U+00A0 as `&nbsp;` in text and attribute values,
+and writes `&quot;` and `&#x27;` in text as raw characters: the same tree, other bytes.)
 
 - Removed: comments, `<script>`, the body's first element when it is a `<div hidden>` holding no element, `nonce`
   attributes, `<input name="$ACTION…">`.

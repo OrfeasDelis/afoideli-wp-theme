@@ -4,6 +4,15 @@
   "private": true,
   "type": "module",
   "description": "The Afoi Deli website as a WordPress theme, exported from a build of afoideli-web",
-  "engines": { "node": ">=22.18.0" },
-  "scripts": {}
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "scripts": {
+    "wp:setup": "node tools/wp/setup.mjs",
+    "wp:start": "node tools/wp/start.mjs",
+    "wp:stop": "node tools/wp/stop.mjs",
+    "wp:log": "node tools/wp/log.mjs",
+    "wp:fixture": "node tools/wp/fixture.mjs",
+    "zip": "node tools/zip.mjs"
+  }
 }

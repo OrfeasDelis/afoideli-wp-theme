@@ -25,7 +25,7 @@ defined( 'ABSPATH' ) || exit;
  * The decisions the router took for this request.
  *
  * @param array|null $set Values to merge in.
- * @return array{lang?: string, page?: array, kind?: string, redirect?: string, fail?: int, broken?: bool}
+ * @return array{lang?: string, page?: array, kind?: string, redirect?: string, status?: int, fail?: int, broken?: bool}
  */
 function afoideli_route_state( $set = null ) {
 	static $state = array();
@@ -241,11 +241,18 @@ function afoideli_parse_request( $parse, $wp, $extra = '' ) {
 		afoideli_route_state( array( 'broken' => true ) );
 		return $parse;
 	}
+	$readonly = in_array( afoideli_request_method(), array( 'GET', 'HEAD' ), true );
+
+	// A search form of WordPress's submits ?s= to the language's home: it goes to the site's search page.
+	$terms = isset( $_GET['s'] ) && is_string( $_GET['s'] ) ? sanitize_text_field( wp_unslash( $_GET['s'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+	if ( $readonly && '/' === $request['key'] && '' !== $terms ) {
+		afoideli_route_state( array( 'redirect' => afoideli_search_url( $request['lang'], $terms ), 'status' => 302 ) );
+		$wp->query_vars = array();
+		return false;
+	}
 	if ( afoideli_wordpress_query_requested( $wp ) ) {
 		return $parse;
 	}
-
-	$readonly = in_array( afoideli_request_method(), array( 'GET', 'HEAD' ), true );
 	if ( $readonly ) {
 		$redirects = afoideli_redirects();
 		if ( isset( $redirects[ $request['site_path'] ] ) ) {
@@ -349,7 +356,7 @@ function afoideli_prints_html() {
 function afoideli_template_redirect() {
 	$state = afoideli_route_state();
 	if ( ! empty( $state['redirect'] ) ) {
-		wp_safe_redirect( $state['redirect'], 301, 'Afoi Deli' );
+		wp_safe_redirect( $state['redirect'], isset( $state['status'] ) ? $state['status'] : 301, 'Afoi Deli' );
 		exit;
 	}
 	if ( ! empty( $state['fail'] ) ) {
@@ -375,14 +382,20 @@ function afoideli_search_redirect() {
 	if ( ! afoideli_pack_ready() ) {
 		return;
 	}
-	$path  = 'en' === afoideli_lang() ? '/en/search' : '/search';
-	$terms = get_search_query( false );
-	$url   = afoideli_url( $path );
-	if ( '' !== $terms ) {
-		$url .= '?q=' . rawurlencode( $terms );
-	}
-	wp_safe_redirect( $url, 302, 'Afoi Deli' );
+	wp_safe_redirect( afoideli_search_url( afoideli_lang(), get_search_query( false ) ), 302, 'Afoi Deli' );
 	exit;
+}
+
+/**
+ * The address of the site's search page of a language, with the words as its q.
+ *
+ * @param string $lang  "el" or "en".
+ * @param string $terms The words, or "".
+ * @return string
+ */
+function afoideli_search_url( $lang, $terms ) {
+	$url = afoideli_url( 'en' === $lang ? '/en/search' : '/search' );
+	return '' === $terms ? $url : $url . '?q=' . rawurlencode( $terms );
 }
 
 /**

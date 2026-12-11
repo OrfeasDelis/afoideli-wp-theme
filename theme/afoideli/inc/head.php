@@ -40,7 +40,7 @@ function afoideli_dequeue_block_styles() {
 	if ( null === afoideli_page() ) {
 		return;
 	}
-	foreach ( array( 'wp-block-library', 'wp-block-library-theme', 'classic-theme-styles', 'global-styles', 'wp-global-styles-placeholder', 'core-block-supports', 'core-block-supports-duotone' ) as $handle ) {
+	foreach ( array( 'wp-block-library', 'wp-block-library-theme', 'classic-theme-styles', 'global-styles', 'wp-global-styles-placeholder', 'wp-block-styles-placeholder', 'core-block-supports', 'core-block-supports-duotone' ) as $handle ) {
 		wp_dequeue_style( $handle );
 	}
 }

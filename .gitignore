@@ -13,7 +13,7 @@ theme/afoideli/data/*
 theme/afoideli/assets/css/*
 !theme/afoideli/assets/css/wp-content.css
 !theme/afoideli/assets/css/admin-bar.css
-theme/afoideli/assets/fonts/
-theme/afoideli/assets/img/
-theme/afoideli/assets/media/
-theme/afoideli/assets/js/gen/
+theme/afoideli/assets/fonts
+theme/afoideli/assets/img
+theme/afoideli/assets/media
+theme/afoideli/assets/js/gen

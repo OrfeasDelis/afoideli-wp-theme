@@ -31,11 +31,11 @@ export:verify`).
 | Redirects | 62: the 26 of `content/site/redirects.json`, and 36 the crawl met (9 kitchen compositions × `/products/` and `/kitchens/` × 2 languages, each to its collection page's `#<slug>`) |
 | Client components | 79 files, 64 exports wrapped, 44 names met on pages; kept: 6 shell names met (8 more listed, never met), 14 page names met (RangeExplorer, HeadGallery listed, never met) |
 | Marks | FrameNav, EnquirySiteProvider (on `<main>`), Shortlist, SavedCount, Toast, FooterLanguages once per page; SaveToggle 9,444; FinishLinkProvider and SheetStage 2,074 each; SheetOptions 1,740 and 6 slots (sheets without options); LiveEnquiryForm 2,484; SectionNav 360 (every collection page); TileTabs 304; TileColours 154; FilterBar 38; SheetAxes 6; Home's three 2 each; the configurators 2 each. No two kept islands share an element. |
-| `data/` | 19.79 MB: `pages-el.pack` 6.51 MB, `pages-en.pack` 5.57 MB, `frags.pack` 4.9 KB (6 fragments: per language 2 `pre`, 1 `post`), `search-cards-el.json` 1.70 MB (120 KB gzipped), `search-cards-en.json` 1.56 MB (108 KB gzipped), the enquiry's lookup data 3.69 MB (`enquiry-selections.php` 3.52 MB, `enquiry-pages.php` 0.08 MB, `enquiry.json` 2.4 KB), `search-*.json` 0.62 MB, page indexes 0.15 MB, the rest 0.07 MB |
+| `data/` | 19.81 MB: `pages-el.pack` 6.52 MB, `pages-en.pack` 5.58 MB, `frags.pack` 4.9 KB (6 fragments: per language 2 `pre`, 1 `post`), `search-cards-el.json` 1.70 MB (120 KB gzipped), `search-cards-en.json` 1.56 MB (108 KB gzipped), the enquiry's lookup data 3.69 MB (`enquiry-selections.php` 3.52 MB, `enquiry-pages.php` 0.08 MB, `enquiry.json` 2.4 KB), `search-*.json` 0.62 MB, page indexes 0.15 MB, the rest 0.07 MB |
 | Search cards | 1,248 of 1,248 entries per language, from 2 results pages each |
-| Page islands | page records 12.24 MB with page islands, 10.56 MB without (+1.68 MB, compressed) |
-| Assets | `css` 0.14 MB, `fonts` 0.15 MB, `img` 3.20 MB, `media` 10.08 MB (9.4 MB of it one PDF, the Kronos journal the demo product `/products/dave-cabinet-highline` offers for download), `js/gen` 0.06 MB |
-| Theme folder | 33.71 MB; `zip -9` 24.94 MB |
+| Page islands | page records 12.10 MB with page islands, 10.42 MB without (+1.68 MB, compressed) |
+| Assets | `css` 0.14 MB, `fonts` 0.15 MB, `img` 3.20 MB, `media` 10.08 MB (9.4 MB of it one PDF, the Kronos journal the demo product `/products/dave-cabinet-highline` offers for download), `js/gen` 0.15 MB (the frame's three and one per page family) |
+| Theme folder | 33.94 MB; `zip -9` 25.02 MB |
 | Time | `npm run export -- --force`: 189 s on a quiet machine (prepare 2, instrument 1, both builds 34 with Turbopack's cache warm (40 and 47 s cold), crawl 136 including processing, assets 2, pack 13); 315 s while other builders' servers shared the 2 cores; `npm run export:verify` about 40 s, `--all` 2.5 to 6 min |
 
 ## Instrumentation (SPEC 4)

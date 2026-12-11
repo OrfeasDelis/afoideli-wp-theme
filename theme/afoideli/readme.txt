@@ -3,7 +3,7 @@ Contributors: afoideli
 Requires at least: 6.4
 Tested up to: 7.2
 Requires PHP: 8.0
-Stable tag: 0.2.0
+Stable tag: 0.3.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -56,6 +56,10 @@ If the data folder is missing or incomplete, visitors see a short notice in plac
 No setting needs changing: the theme recognises the site's addresses itself, before WordPress's own rewrite rules. With "Plain" permalinks the addresses lose their trailing slash, and the server must still send every address to WordPress's index.php (nginx's usual try_files does; Apache does only with WordPress's .htaccess rules, which it writes when pretty permalinks are chosen).
 
 == Changelog ==
+
+= 0.3.0 =
+* The pages' behaviour in plain JavaScript: the listings' filters and sort; the product sheet's finishes, option pickers, picture stage and gallery; the collection pages' section links, tabs, colours band, photograph rows and technical table; the two configurators; the grounds isolated pictures take once loaded.
+* The enquiry form: its checks in the browser, and sending through WordPress's own mail (see Enquiries above).
 
 = 0.2.0 =
 * The frame's behaviour in plain JavaScript: the menu on wide screens and phones, the search field with live results, the search results page, the saved list, the toast, the breadcrumb, Home's opener and line of brands.

@@ -31,10 +31,16 @@ function expectAllSame(shots) {
   for (const name of names) expectSame({ oracle: shots.oracle[name], dev: shots.dev[name] }, name);
 }
 
-/** Opens a page and waits until its scripts run: on the theme, collection.js too. */
+/**
+ * Opens a page and waits until its scripts run: on the theme, collection.js too, and on a page with a colours band the
+ * site's words, which the theme fetches as the page loads (the band's first change is drawn once they are there; React
+ * draws it at once: see the report).
+ */
 async function open(page, site, sitePath) {
   await site.open(page, sitePath);
-  if (!site.isOracle) await page.waitForFunction(() => window.AFD.collection !== undefined);
+  if (site.isOracle) return;
+  await page.waitForFunction(() => window.AFD.collection !== undefined);
+  await page.waitForFunction(() => document.querySelector(".fb-tile-colours") === null || window.AFD.t("ds.colour") !== "ds.colour");
 }
 
 /**

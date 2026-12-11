@@ -768,6 +768,31 @@ test.describe("the colours band", () => {
     expect(await page.evaluate(() => window.__afdPrefills)).toEqual([{ type: "samples", context: [], focus: true }]);
   });
 
+  test("Tab goes from the chosen slab to the chosen surface, then to the samples request and the save button", async ({ page, site }) => {
+    await page.setViewportSize(WIDE);
+    await open(page, site, "/collections/florim-araldica");
+    const band = page.locator("main .fb-tile-colours");
+    const slabs = band.locator(".fb-tile-slabs--choose [role=radio]");
+    const surfaces = band.locator(".fb-tile-colours__detail [role=radio]");
+    // The second surface, then its last colour offered: one tab stop in each group, on the choice.
+    await surfaces.nth(1).click();
+    await band.locator(".fb-tile-slabs--choose [role=radio]:not(.ad-swatch--unavailable)").last().click();
+    const chosen = band.locator('.fb-tile-slabs--choose [role=radio][aria-checked="true"]');
+    await expect(band.locator('.fb-tile-slabs--choose [role=radio][tabindex="0"]')).toHaveCount(1);
+    await expect(chosen).toHaveAttribute("tabindex", "0");
+    await page.keyboard.press("Tab");
+    await expect(surfaces.nth(1)).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(band.locator(".fb-actions > a")).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(band.locator(".fb-actions > button")).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("Shift+Tab");
+    await expect(chosen).toBeFocused();
+    expect(await slabs.count()).toBeGreaterThan(1);
+  });
+
   test("without the enquiry form's script, «Ζητήστε δείγματα» is a plain link to the form", async ({ page, site }) => {
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));

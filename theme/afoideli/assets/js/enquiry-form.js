@@ -474,7 +474,7 @@
       drawNotice();
     }
     const render = () => {
-      if (AFD.enquiry.ready === false) startDraws = true;
+      if (api.ready === false) startDraws = true;
       withWords(draw);
     };
 
@@ -664,15 +664,18 @@
   /** A form posted before its script has started would leave the page: it waits instead (nothing is lost). */
   const hold = (event) => event.preventDefault();
 
+  /** What the other files reach (SPEC 8.1). The script reads its own state from here, never back from window.AFD. */
+  const api = {
+    /** An enquiry action's request (the site's prefillEnquiry): every form of the page applies it. */
+    prefill(request) {
+      for (const form of forms) form.prefill(request);
+    },
+    forms,
+    ready: false,
+  };
+
   function start() {
-    AFD.enquiry = {
-      /** An enquiry action's request (the site's prefillEnquiry): every form of the page applies it. */
-      prefill(request) {
-        for (const form of forms) form.prefill(request);
-      },
-      forms,
-      ready: false,
-    };
+    AFD.enquiry = api;
     const contact = AFD.config.key === "/contact";
     const query = new URLSearchParams(w.location.search);
     const waits = [];
@@ -706,7 +709,7 @@
     // Ready once every form is set up and drawn as it starts: a draw waits for the site's words, and the flag after it.
     Promise.all(waits).then(() => {
       const done = () => {
-        AFD.enquiry.ready = true;
+        api.ready = true;
       };
       if (startDraws) withWords(done);
       else done();

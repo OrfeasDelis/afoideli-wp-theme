@@ -1,0 +1,209 @@
+# tools/export: the exporter
+
+Builds the site (`afoideli-web` at the commit of `site.lock.json`), crawls every page, and writes the **pack**
+(`theme/afoideli/data/`, git-ignored) and the generated assets (`theme/afoideli/assets/css|fonts|img|media|js/gen`,
+committed). `SPEC.md` sections 3, 4 and 5 are the contract; this file explains how the exporter meets it.
+
+## Commands
+
+| Command | Does | Needs |
+| --- | --- | --- |
+| `npm run site:prepare` | Copies the pristine clone (`AFD_SITE_SRC`, default `/home/claude/orfeasdelis/afoideli-web`) at the lock's commit into `.work/site` and `.work/oracle` (`git archive`; `node_modules` copied once; an empty `git init` so each copy is its own Git boundary, as the clone is, or Next.js takes this repository's lockfile as its workspace root). Refuses when the clone's HEAD is not the lock's commit. | the clone |
+| `npm run site:instrument` | Re-extracts `.work/site` and wraps its client components (below) | |
+| `npm run site:build` | `next build` in both copies with `MEDIA_BASE_URL` = the lock's `mediaBase`; skipped when a copy's sources are unchanged since its last good build (`--force`, `--only=site\|oracle`) | |
+| `npm run crawl` | Serves `.work/site` on port 3201, crawls, stops it; processes every page into the crawl store (`--seeds=<json>` for a fixed list, `--process-only` to re-process the raw store without a server) | built site |
+| `npm run assets` | `theme/afoideli/assets/*` and `.work/assets.json` | crawl store |
+| `npm run pack` | `theme/afoideli/data/*` and `.work/pack-report.json`; fast, no server | crawl store, assets |
+| `npm run export` | All of the above in order, with timings in `.work/export-timings.json`; `npm run export -- --sample` crawls only `sample-keys.json` in both languages | |
+| `npm run export:verify` | `verify.mjs` and `verify-pack.php` (below) | pack, oracle build |
+
+`node tools/export/serve.mjs site|oracle` serves one copy (3201 or 3202) until stopped, for looking at pages by hand.
+
+## Instrumentation (SPEC 4)
+
+`instrument.mjs` parses each `.ts`/`.tsx` file of `app/`, `components/`, `lib/` and `i18n/` with the site copy's own
+TypeScript, and in each file whose first statement is the `"use client"` directive wraps every exported binding with a
+PascalCase name that holds a component: `export function Foo`, `export default function Foo`, `export const Foo =
+<arrow or function>`, `export const Foo = memo(…)` / `forwardRef(…)`, and names listed in `export { Foo }` or
+`export default Foo`. Only the declaration is renamed (`Foo` → `Foo$impl`) and loses its `export`; directly after that
+statement comes `export const Foo = __afdIsland("Foo", Foo$impl);` (a local `const` plus the existing export list or
+`export default` for the other forms), and the import of `__afdIsland` goes directly after the directive. Edits are
+splices at the parser's positions, so the rest of each file is untouched.
+
+Left as they are, by rule: hooks (`use…`), lower-case and ALL_CAPS names, types and interfaces, classes, consts that do
+not hold a function or memo/forwardRef call (contexts, objects), re-exports from other files, a binding used at the
+module's top level before its declaration (a function declaration's hoisting allowed that; the wrapper `const` would be
+in its temporal dead zone), and every file under `app/` (Next.js route conventions: the three error boundaries, one of
+which, `global-error.tsx`, draws `<html>`). At this commit: **79 client files, 64 exports wrapped, 3 left** (the three
+`app/` error boundaries); no rule other than `app/` was needed, no name is exported by two files, and the instrumented
+build passes `next build`'s TypeScript step. `.work/site/afd-instrumentation.json` lists every wrapped and left name.
+
+`__afdIsland` (`runtime/afd-island.tsx`, copied to `lib/afd-island.tsx`) returns a component drawing
+`<template data-afd-start=Name data-afd-props=JSON>`, the component, `<template data-afd-end=Name>`. The JSON drops
+functions, `undefined`, symbols, React elements and other React objects (`$$typeof`), promises and the top-level
+`children`; Dates become ISO strings, Maps objects, Sets and typed arrays arrays; a cycle is cut. memo and forwardRef
+objects are wrapped too; anything else that is not a function is returned unchanged.
+
+The wrapper adds a component level, so the ids `useId` makes (`_R_…_`) differ from the oracle's; the comparison
+(`verify.mjs`) treats such ids as equal when they are used in the same pattern.
+
+The exporter also adds one route to its copy, `/afd-export-not-found` (`runtime/not-found-page.tsx`), which renders the
+site's own `not-found.tsx` (component and metadata) as a page. **A 404's server HTML has an empty body**: Next.js sends
+the not-found tree only in its client payload and the browser draws it, so an address that does not exist gives the
+exporter nothing to export. `/__not-found` is taken from that route (status 404 in the record); the crawl checks that a
+missing address answers 404 with the same title, and `verify.mjs` compares the record with the oracle's 404 as Chromium
+draws it.
+
+## The crawl store (`.work/crawl/`)
+
+- `raw/<lang>/<key file>.json.gz`: `{ sitePath, lang, key, status, headers, html }` as `next start` answered (headers:
+  content-type, location, link, x-robots-tag, CSP, cache-control, etag, vary). `raw/search-<lang>.json`: the search list.
+- `pages/<lang>/<key file>.json`: `{ key, lang, sitePath, status, head, css, fontPreloads, htmlClass, enquiryForms, used,
+  pre, main, post }`, SPEC 3.1 rules 1 to 3 applied, island markers still in place.
+- `redirects.json` (every internal 3xx: from, to with query and hash, status, referrer), `crawl-report.json` (pages,
+  not found, other answers), `islands-report.json` (SPEC 4), `process-report.json` (problems; `<html class>` values).
+
+Discovery is breadth-first from `/` and `/en` over `<a>`/`<area>` links (query and hash dropped), at most 6 requests in
+flight, never into query variants.
+
+## Processing a page (`lib/page.mjs`)
+
+parse5 parses the page with source locations and **every change is a splice** into the text Node sent; nothing is
+re-serialised. So the bytes no rule touches are exactly the oracle's: React's attribute spelling (`srcSet`,
+`hrefLang`, `charSet`), `&quot;` in text, U+00A0 as a raw character, `/>` on void elements. (Serialising with parse5
+would have normalised exactly those: lower-case attribute names, `"` and `'` unescaped in text and attributes, U+00A0
+as `&nbsp;`, `<`/`>` in attributes per the serialisation algorithm.)
+
+- Removed: comments, `<script>`, the body's first element when it is a `<div hidden>` holding no element, `nonce`
+  attributes, `<input name="$ACTION…">`.
+- The form that held `$ACTION` inputs (the enquiry form, `action="#enquiry"`) gets `data-afd-form="enquiry"`; its
+  `token` input keeps its place with `value=""` (it was the Node server's per-request signature).
+- `href` of `<a>`/`<area>` and `action` of `<form>` starting with `/` (not `//`, not `/_next/`): `%%URL:<path>%%` +
+  `?query` + `#hash`, re-escaped as React escapes. A path that names a file (`.pdf`, pictures…) or `/_next/…` is
+  treated as a file instead (below). Bare `#hash`, `mailto:`, `tel:`, other sites: untouched.
+- `<img src>`: the optimizer's `url` parameter, or the address itself, becomes `%%MEDIA%%/media/…` (picture store),
+  `%%THEME%%/assets/media/<file>` (`/_next/static/media/`) or `%%THEME%%/assets/img/<path>` (`public/`). `srcset` and
+  `sizes` are removed; every other attribute stays. `url(…)` in `style` attributes the same (none at this commit).
+  `<source>`, `<picture>`, `<video>`, `<iframe>` and build addresses in other attributes are reported as problems (none).
+- `head`: title, description, canonical and alternates as site paths, `og:*` properties and `twitter:*` names in `og`
+  (none at this commit), image preloads (`href`, or the first `imageSrcSet` candidate, rewritten like pictures). Not
+  carried: robots (the theme derives it from the stage), viewport, charset, `next-size-adjust`.
+- `pre` / `main` / `post`: split at the one top-level `<main>`.
+
+## Islands (`islands.config.json`)
+
+`pack.mjs` turns marker pairs of listed names into `data-afd`/`data-afd-i` or slots (SPEC 4) and removes all other
+markers. The choice, from `.work/crawl/islands-report.json` (a sample is committed as `islands-report.sample.json`):
+
+| Name | List | Why |
+| --- | --- | --- |
+| FrameNav | shell | The menu's data (`menu`) and the search's addresses (`search.index`, `search.results`), `homeHref`, `listId`: everything the header and the menu panel need. Its mark is on `<header>` (its first element). |
+| EnquirySiteProvider | shell | What every enquiry form takes from the site: showrooms' phones, email, consent line, Privacy link. Its first element is `<main>`, so `<main>` carries its mark. |
+| Shortlist, SavedCount, Toast, FooterLanguages | shell | The saved-list drawer, its count, the toast region, the language links: props the same on every page (`{}` for the last three). |
+| MobileNav, SearchDrawer, SearchPanel, SearchButton, ShortlistButton, MenuButton, HeaderPanels, ProductsPanel | shell | Frame components of `components/ui` that only the gallery (`/ds-preview`) draws; listed so that they are kept if a page ever draws them. Not met at this commit. |
+| Hero, BrandLine, HomeBrowse | page | Home's opener (its worlds and photographs change by themselves and by its links), the line of brands, the by-type/by-space tiles. |
+| TileColours, TileTabs, RangeExplorer | page | The tile layout's colours band and tabs, and the range explorer. |
+| HeadGallery, SheetStage, FinishLinkProvider, SheetOptions, SheetAxes | page | Galleries and the product sheet: pictures, finishes, the finish-to-photograph links. `Gallery` itself is not listed: `SheetStage` and `HeadGallery` draw it at their top with the same pictures, and two marks cannot share one element. |
+| FilterBar | page | Facets and every item's values: the listings' filters (up to 160 KB on the largest listing). `GroupedGrids`/`GroupNav` hold the same items again and are not listed. |
+| ItacaConfigurator, OctoXConfigurator | page | The two configurators' data. Their parts (Steps, OptionList, SwatchGroup, Summary, Documents, SelectionBar) only redraw it. |
+| LiveEnquiryForm | page | The form's settings (request types, item carried, sending or not). `EnquiryForm`, which it draws at its top with the same props, is not listed. |
+| SaveToggle | page | The item a «+» saves (`id, kind, name, brand, href, image`), which the saved list stores. |
+
+Not listed (their output is complete in the markup, or a parent's props hold their data): Header and MenuPanel (props
+that change by page: `variant`, `currentHref`; FrameNav holds their data; the closed MenuPanel renders nothing and
+React draws it, when opened, directly after the `<header>` marked FrameNav), Breadcrumb, SectionNav, PhotoRow,
+TechDisclosure (its table is in the markup, hidden), ContainedImage, ChipImage, TrimProbe, FinishRest, the providers
+SaveMarkProvider and ErrorContactProvider.
+
+**Addresses inside props are the site's own**, never tokens: site paths (`/collections/…`), the picture store's pictures
+as absolute addresses (`https://<mediaBase>/media/…`, as the site writes them with `MEDIA_BASE_URL` set, and as the
+saved list stores and validates them), `public/` files as `/floor-bath/…`, `/brands/…`, and build files as
+`/_next/static/media/<file>`, which is `assets/media/<file>` in the theme (the exporter copies every such file a kept
+island names). `AFD.media()` needs all four forms. `FrameNav.search.index` is the Node site's `/search/index/<version>`:
+in WordPress the same document is `data/search-<lang>.json`.
+
+## The pack (`pack.mjs`)
+
+- `pages-<lang>.pack` + `.idx.php`, keys sorted; `frags.pack` + `frags.idx.php` (each fragment's record is its HTML
+  as a JSON string, id = first 16 hex of the SHA-1 of the HTML).
+- `/__frame` from `/credits`: its `pre` and `post`, `main` = its opening `<main …>` tag, `head` with only the preloads
+  the frame itself uses, `islands` empty. `/__not-found`: the route above, `status: 404`, no canonical.
+- `shell-<lang>.json`: each shell name's props on the first page met; `.work/pack-report.json` lists every page whose
+  props differ (none at this commit).
+- `messages-<lang>.json`: the site's `messages/<lang>.json`, as is. `search-<lang>.json`: the search list exactly as
+  `/search/index/<version>` answers it. `redirects.json`: `content/site/redirects.json`, then every internal redirect the
+  crawl met (targets keep `?query` and `#hash`).
+- `manifest.json`: SPEC 3; `css[].file` and `fonts[]` are paths inside the theme (`assets/css/site.css`,
+  `assets/fonts/<file>`); `counts` are the index entries per language, the two special keys included.
+
+**The footer's language links** (FooterLanguages) point at the page they were exported from: on `/__frame` they are
+`%%URL:/credits%%` and `%%URL:/en/credits%%`, on `/__not-found` `%%URL:/afd-export-not-found%%` and its `/en` form. A
+WordPress page or a Not found answer needs them pointed at its own address in each language.
+
+## Generated assets (`assets.mjs`, SPEC 5)
+
+- `assets/css/site.css`: every page links the same three stylesheets, so one file, in their order; `url(../media/<font>)`
+  becomes `../fonts/<font>`, other build media stay `../media/<file>`. The sheets are checked byte-identical between the
+  instrumented build and the oracle.
+- `assets/fonts/`: the five Manrope files (300 to 700), all five preloaded by the site (its `Link` header).
+- `assets/img/`: the picture files of the `public/` folders pages use: `brands`, `categories`, `floor-bath`, `showrooms`.
+- `assets/media/`: the `/_next/static/media/` files pages, sheets or kept islands' props name.
+- `assets/js/gen/`: below.
+
+### `assets/js/gen/` (window.AFD.lib)
+
+Classic scripts (IIFE, ES2020), compiled by esbuild from the unmodified copy, each setting one frozen object on
+`window.AFD.lib` (creating `window.AFD` and `.lib` only when absent). `MEDIA_BASE_URL` is the lock's `mediaBase`, as the
+site's own browser code has it. Load order does not matter; none depends on another.
+
+**`search.js` → `AFD.lib.search`** (`lib/search/*`, `components/shell/SearchPicks/search-picks.ts`, `search-loader.ts`)
+
+| Export | Signature |
+| --- | --- |
+| `loadSearchDocument(href)` | `(href: string) => Promise<SearchDocument>`: fetches once per address (`Accept: application/json`, same-origin credentials), validates with `parseSearchDocument`, rejects on failure (forgotten, so the next call retries) |
+| `loadedSearchDocument(href)` | `(href: string) => SearchDocument \| null` |
+| `parseSearchDocument(value)` | `(value: unknown) => SearchDocument \| null`; a document is `{ version, entries: [{ kind, name, meta, href, extra?, image? … }], synonyms … }` as `data/search-<lang>.json` holds it |
+| `prepareSearch(doc)` | `(document: SearchDocument) => PreparedSearch` (do once per document) |
+| `findPicks(prepared, query)` | `(prepared, query: string) => SearchAnswer`: the fields' answer (`MAX_PICKS` entries and the total) |
+| `searchAnswer(prepared, query, limit)` | `(prepared, query: string, limit: number) => SearchAnswer` |
+| `findAll(prepared, query)` | `(prepared, query: string) => SearchEntry[]`: every match, as the results page lists them |
+| `isAsking(query)` | `(query: string) => boolean`: at least `MIN_QUERY_LENGTH` (2) characters after trimming |
+| `pickOptions(state, query, results)` | `(state: { status: "idle"\|"loading"\|"failed", answer: null } \| { status: "ready", answer }, query, results: string) => PickOption[]`: the list's options (`{kind:"pick", entry}` and the final `{kind:"all", href, total}`) |
+| `optionHref(option)` | `(option: PickOption) => string` |
+| `enterHref(options, active, query, results)` | `(options, active: number, query: string, results: string) => string \| null`: where Enter leads |
+| `nextActive(active, key, count)` | `(active: number, key: "ArrowDown"\|"ArrowUp", count: number) => number` |
+| `pickLine(kindLabel, entry)` | `(kind: string, entry: { kind, meta }) => string`: an option's second line |
+| `resultsAddress(results, query)` | `(results: string, query: string) => string`: the results page's address with `?q=` |
+| `foldText(text)`, `queryTokens(query)`, `typedWords(query)` | the matcher's text folding and tokenising |
+| `MIN_QUERY_LENGTH` (2), `MAX_PICKS` (8), `SEARCH_KINDS` (`["brand","collection","product"]`) | constants |
+
+**`saved-list.js` → `AFD.lib.savedList`** (`components/ui/behaviour/saved-list.ts`, `lib/security/images.ts`)
+
+| Export | Signature |
+| --- | --- |
+| `savedList` | the page's one store, as every save toggle, the header count, the drawer and the enquiry form share it |
+| `createSavedListStore(getStorage?)` | `(getStorage?: () => Pick<Storage,"getItem"\|"setItem"> \| null) => SavedListStore` |
+| store methods | `subscribe(listener): () => void` (also follows other tabs), `getSnapshot(): SavedItem[]`, `load()` (reads storage once), `add(item)`, `remove(id)`, `toggle(item): boolean` (saved afterwards?), `has(id): boolean` |
+| `SAVED_LIST_KEY` | `"afoideli:saved-list:v1"` (localStorage key, shared with the Node site) |
+| `isOptimizableImageAddress(address, base?)`, `isOptimizableImagePath(path)`, `IMAGE_FOLDERS` | the check a stored item's `image` must pass (a file of `/media/`, `/categories/`, `/showrooms/`, `/floor-bath/`, `/brands/`, `/_next/static/media/`, or of the picture store's `/media/`) |
+
+A `SavedItem` is `{ id, kind: "collection"|"selection"|"model"|"programme", name, brand, image?, sel?, href }`
+(`SaveToggle`'s `item` prop); `href` must be a site path.
+
+**`enquiry.js` → `AFD.lib.enquiry`** (`lib/mail/rules.ts`, `components/ui/EnquiryForm/live-checks.ts`)
+
+| Export | Signature |
+| --- | --- |
+| `liveProblems(form)` | `(form: HTMLFormElement) => { field, problem }[]`: no request type, each text field's rule, the consent box |
+| `controlProblem(field, control)` | `(field: EnquiryField, control: HTMLInputElement \| HTMLTextAreaElement) => Problem \| null` |
+| `problemMessages(problems, words)` | `(problems, words: (field, problem) => string) => Record<field, string>`: each field's first problem's message; `words` is the site's `useProblemWords` (messages `tpl.enquiryForm.*`, `site.enquiry.*`), which the scripts write with `AFD.t` |
+| `controlPart(field)` | `(field) => string`: the id part of the control an error links to (`showroom` → `room`) |
+| `textProblem(field, value)`, `isEmailAddress(value)`, `hasUnsendableCharacter(value, multiline)`, `isRequired(field)`, `isSitePath(value)`, `isItemPath(value)` | the rules the server applies again |
+| `ENQUIRY_FIELDS`, `TEXT_FIELDS`, `FIELD_LIMITS`, `ENQUIRY_TYPES`, `ENQUIRY_ROLES`, `ANY_SHOWROOM`, `CARRIED`, `ITEM_KINDS`, `ATTACHMENT_LIMITS`, `MIN_FILL_MS` | constants |
+
+`Problem` is `"required" | "email" | "long" | "characters" | "choice" | "consent"`.
+
+## Verification (`npm run export:verify`)
+
+See `verify.mjs`: (a) bodies rebuilt from the pack against the oracle's, as trees; (b) the PHP side (`verify-pack.php`);
+(c) link targets; (d) picture and theme files; (e) sizes and timings.

@@ -54,7 +54,7 @@ dist/                     built zips, ignored
 | `search-el.json`, `search-en.json` | The site's search lists, as `/search/index/<version>` answers them |
 | `redirects.json` | `[{from, to}]` site paths: `content/site/redirects.json` plus every internal redirect the crawl met |
 
-A record in a `.pack` is the raw DEFLATE (`zlib.deflateRawSync`, PHP `gzinflate`) of UTF-8 JSON. Offsets and lengths are bytes.
+A record in a `.pack` is the raw DEFLATE (`zlib.deflateRawSync`, PHP `gzinflate`) of UTF-8 JSON; in `frags.pack` that JSON is the fragment's HTML as one string. Offsets and lengths are bytes.
 
 A **page record**:
 
@@ -81,7 +81,7 @@ A **page record**:
 
 ### 3.1 What the exporter guarantees about HTML in `pre`, `main`, `post`
 
-1. No `<script>`, no comments, no Next.js or React leftovers that only its runtime reads (the leading hidden boundary `<div hidden>`, `$ACTION…` inputs, `nonce`).
+1. No `<script>`, no comments, no Next.js or React leftovers that only its runtime reads (the leading hidden boundary `<div hidden>`, `$ACTION…` inputs, `nonce`), and nothing written for one request: the enquiry form's `token` input (the Node server's signature of the time it wrote the form) stays, with an empty value. The enquiry form (the site's Server Action form, `action="#enquiry"`) carries `data-afd-form="enquiry"`.
 2. Every internal link and form action is a token: `%%URL:<site path>%%` followed by the original `?query` and `#hash`, e.g. `href="%%URL:/en/contact%%?type=samples#enquiry"`. Links to other sites, `mailto:`, `tel:` and bare `#hash` are untouched.
 3. Every picture address is direct, with no optimizer in between:
    - a record's picture: `%%MEDIA%%/media/…` (the picture store);
@@ -98,7 +98,7 @@ Tokens are the only non-HTML in a fragment. The theme replaces them when it prin
 On the Node site, a component that reacts to the visitor is a React client component, and the data it works with (the other finishes of a product, the menu's groups) travels as its props, not in the markup. The exporter collects those props:
 
 - In its copy of the site, every exported component of a `"use client"` file is wrapped so that, when the server renders it, a marker with its name and its props (as JSON; functions, React elements and `children` dropped) stands before its output and an end marker after it.
-- After the crawl, each marker pair is removed. The first element between them gets `data-afd="<Name>"` and `data-afd-i="<n>"`; `n` counts that name's instances on the page from 0. A component that rendered no element leaves `<template data-afd-slot="<Name>" data-afd-i="<n>"></template>` in its place.
+- After the crawl, each marker pair is removed. The first element between them gets `data-afd="<Name>"` and `data-afd-i="<n>"`; `n` counts that name's instances on the page from 0. A component that rendered no element leaves `<template data-afd-slot="<Name>" data-afd-i="<n>"></template>` in its place. When two kept islands share their first element (one draws the other at its top), the innermost takes the element and each enclosing one leaves a slot where it starts.
 - `tools/export/islands.config.json` lists which names go into the pack: `page` names into each record's `islands`, `shell` names once per language into `shell-<lang>.json` (their props must be the same on every page of the language; the exporter says so when they are not). A name in neither list is unmarked and left out. The crawl store keeps everything, so changing the list needs no new crawl.
 - `.work/crawl/islands-report.json` lists every name met, how many pages and instances, and the size of its props.
 
@@ -156,7 +156,7 @@ Data for the scripts, printed before `wp_footer()`:
 
 ## 9. Checks
 
-- **Markup**: `tools/parity/dom.mjs <site path…>` loads each path from the oracle and from WordPress and compares the body as trees. Ignored: scripts, comments, the hidden boundary, `$ACTION…` inputs, `src`/`srcset`/`sizes` of `<img>`, island marks and slots, a trailing slash and the origin in `href`/`action`.
+- **Markup**: `tools/parity/dom.mjs <site path…>` loads each path from the oracle and from WordPress and compares the body as trees. Ignored: scripts, comments, the hidden boundary, `$ACTION…` inputs, the enquiry form's `token` value and `data-afd-form`, `src`/`srcset`/`sizes` of `<img>`, island marks and slots, a trailing slash and the origin in `href`/`action`. A 404's server HTML has an empty body (Next.js draws Not found in the browser from its payload): the oracle's side of a 404 is the page as the browser draws it.
 - **Picture**: `tools/parity/shots.mjs` screenshots both at 390, 768, 1280 and 1440 px and counts differing pixels.
 - **Behaviour**: Playwright specs per script, each run against the oracle first (to prove the spec) and then against WordPress.
 

@@ -1,0 +1,36 @@
+{
+  "shell": [
+    "FrameNav",
+    "EnquirySiteProvider",
+    "Shortlist",
+    "SavedCount",
+    "Toast",
+    "FooterLanguages",
+    "MobileNav",
+    "SearchDrawer",
+    "SearchPanel",
+    "SearchButton",
+    "ShortlistButton",
+    "MenuButton",
+    "HeaderPanels",
+    "ProductsPanel"
+  ],
+  "page": [
+    "Hero",
+    "BrandLine",
+    "HomeBrowse",
+    "TileColours",
+    "TileTabs",
+    "RangeExplorer",
+    "HeadGallery",
+    "FinishLinkProvider",
+    "SheetStage",
+    "SheetOptions",
+    "SheetAxes",
+    "FilterBar",
+    "ItacaConfigurator",
+    "OctoXConfigurator",
+    "LiveEnquiryForm",
+    "SaveToggle"
+  ]
+}

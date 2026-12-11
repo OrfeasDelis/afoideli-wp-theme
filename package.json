@@ -15,7 +15,9 @@
     "assets": "node tools/export/assets.mjs",
     "pack": "node tools/export/pack.mjs",
     "export": "node tools/export/export.mjs",
-    "export:verify": "node tools/export/verify.mjs"
+    "export:verify": "node tools/export/verify.mjs",
+    "behaviour": "node tools/parity/behaviour/run.mjs",
+    "dev": "node tools/dev/serve.mjs"
   },
   "dependencies": {
     "esbuild": "0.28.2",

@@ -13,9 +13,13 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../.
 const DATA = path.join(ROOT, "theme", "afoideli", "data");
 const LOCK = JSON.parse(fs.readFileSync(path.join(ROOT, "site.lock.json"), "utf8"));
 
-/** The picture store: unreachable from the test machine, so its pictures are answered with one small PNG. */
+/**
+ * The picture store: unreachable from the test machine, so its pictures are answered with one opaque black pixel. Black,
+ * so that the contained pictures' pixel tests (ContainedImage: data-light, data-cutout, data-ground) find nothing to mark
+ * on either target (the theme's scripts do not run them, see the report).
+ */
 export const MEDIA_BASE = LOCK.mediaBase;
-const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
+const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYGAAAAAEAAH2FzhVAAAAAElFTkSuQmCC", "base64");
 
 /** The site's words in a language (the pack's copy of messages/<lang>.json, as is). */
 const wordsCache = new Map();

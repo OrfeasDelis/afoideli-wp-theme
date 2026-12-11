@@ -4,7 +4,7 @@
 // tokens replaced (SPEC 7 with slash: true), the two JSON blocks and the scripts with defer: assets/js/gen/*.js, core.js,
 // then the page's own files. /theme/… serves theme/afoideli/…; /en and /en/… are English; an address without its
 // trailing slash answers 301 to the slash form; a path of redirects.json answers 301; an unknown key answers
-// /__not-found with status 404.
+// /__not-found with status 404. data/search-cards-<lang>.json comes from .work/dev when the pack has none.
 //
 //   node tools/dev/serve.mjs [--port=3205]
 import fs from "node:fs";
@@ -16,6 +16,8 @@ import { fileURLToPath } from "node:url";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const THEME = path.join(ROOT, "theme", "afoideli");
 const DATA = path.join(THEME, "data");
+/** The stand-in for the cards the exporter does not make yet (tools/dev/search-cards.mjs), served when the pack has none. */
+const STAND_IN = path.join(ROOT, ".work", "dev");
 const PORT = Number(process.argv.find((a) => a.startsWith("--port="))?.slice(7) ?? process.env.PORT ?? 3205);
 
 const TYPES = {
@@ -138,8 +140,9 @@ function handle(req, res) {
   }
   if (pathname.startsWith("/theme/")) {
     const file = path.join(THEME, path.normalize(pathname.slice("/theme".length)));
+    const standIn = /^\/theme\/data\/(search-cards-(?:el|en)\.json)$/u.exec(pathname);
     if (!file.startsWith(`${THEME}${path.sep}`)) res.writeHead(403).end();
-    else sendFile(res, file);
+    else sendFile(res, standIn !== null && !fs.existsSync(file) ? path.join(STAND_IN, standIn[1]) : file);
     return;
   }
   if (!pathname.endsWith("/")) {

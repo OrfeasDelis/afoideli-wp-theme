@@ -95,8 +95,23 @@ export function serialiseInPage(selectors) {
   };
 }
 
-/** Serialises the selectors' elements in the page. */
-export function snapshot(page, selectors) {
+/**
+ * Waits until the pictures that have loaded carry their marks: the theme's reads done (AFD.pictures.idle(): it reads a
+ * picture a moment after it loads, where React marks it in the load event), then two frames on either target, after
+ * which the trim test has given each picture its transition back. Without this a snapshot can catch the theme between
+ * a picture's load and its marks.
+ */
+async function picturesSettled(page) {
+  await page.evaluate(async () => {
+    const pictures = window.AFD && window.AFD.pictures;
+    if (pictures && typeof pictures.idle === "function") await pictures.idle();
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  });
+}
+
+/** Serialises the selectors' elements in the page, once its loaded pictures are marked. */
+export async function snapshot(page, selectors) {
+  await picturesSettled(page);
   return page.evaluate(serialiseInPage, Array.isArray(selectors) ? selectors : [selectors]);
 }
 

@@ -159,7 +159,9 @@ function afoideli_page_kind() {
 /**
  * Whether the request names one of WordPress's public query variables (core's and those plugins register), so that
  * WordPress must answer it: a preview, a shortlink, a search, a feed, REST without pretty permalinks, a payment
- * gateway's callback. Only the query string is read: a form's fields never change which page answers.
+ * gateway's callback. Only the query string is read: a form's fields never change which page answers. The router asks
+ * this on a language's home and on addresses that are not pages of the site; a page of the site other than a home
+ * keeps its address whatever its query.
  *
  * @param WP $wp The WordPress environment.
  * @return bool
@@ -253,7 +255,11 @@ function afoideli_parse_request( $parse, $wp, $extra = '' ) {
 		$wp->query_vars = array();
 		return false;
 	}
-	if ( afoideli_wordpress_query_requested( $wp ) ) {
+	// WordPress's own addresses hang on a language's home (?p=, ?page_id=, ?m=, ?rest_route=…) or on an address that is
+	// not a page of the site. A page of the site answers at its address whatever its query: the configurators keep a
+	// selection there under names that are also query variables of WordPress's (w, m).
+	$own_page = '/' !== $request['key'] && ! str_starts_with( $request['key'], '/__' ) && afoideli_pack_has( $request['lang'], $request['key'] );
+	if ( ! $own_page && afoideli_wordpress_query_requested( $wp ) ) {
 		return $parse;
 	}
 	if ( $safe_method ) {

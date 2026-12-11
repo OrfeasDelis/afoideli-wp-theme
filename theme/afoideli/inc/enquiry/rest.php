@@ -86,25 +86,36 @@ function afoideli_enquiry_addresses() {
 }
 
 /**
- * The origins of the site's own pages: the home address's and the request's own host, in the scheme it was asked in.
+ * The origins of the site's own pages: the home address's and WordPress's home's, each over http and https, and the
+ * request's own host (with its port, in the scheme it was asked in) only when that host is one of theirs. A Host header
+ * names any host a client likes: a browser led by DNS rebinding sends a foreign one with its matching Origin.
  *
  * @return string[] Lower-case origins, without a trailing slash.
  */
 function afoideli_enquiry_origins() {
 	$origins = array();
+	$hosts   = array();
 	foreach ( array( afoideli_home(), home_url() ) as $home ) {
 		$parts = wp_parse_url( $home );
 		if ( is_array( $parts ) && isset( $parts['scheme'], $parts['host'] ) ) {
-			$origins[] = strtolower( $parts['scheme'] . '://' . $parts['host'] . ( isset( $parts['port'] ) ? ':' . $parts['port'] : '' ) );
+			$host    = strtolower( $parts['host'] );
+			$hosts[] = $host;
+			foreach ( array( 'http', 'https' ) as $scheme ) {
+				$origins[] = $scheme . '://' . $host . ( isset( $parts['port'] ) ? ':' . $parts['port'] : '' );
+			}
 		}
 	}
 	$host = isset( $_SERVER['HTTP_HOST'] ) ? strtolower( (string) $_SERVER['HTTP_HOST'] ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- compared, never printed.
-	if ( 1 === preg_match( '/^[a-z0-9.-]+(?::[0-9]{1,5})?\z|^\[[0-9a-f:.]+\](?::[0-9]{1,5})?\z/', $host ) ) {
-		$origins[] = ( is_ssl() ? 'https://' : 'http://' ) . $host;
+	if ( 1 === preg_match( '/^([a-z0-9.-]+)(?::[0-9]{1,5})?\z|^(\[[0-9a-f:.]+\])(?::[0-9]{1,5})?\z/', $host, $match ) ) {
+		$name = '' !== $match[1] ? $match[1] : $match[2];
+		if ( in_array( $name, $hosts, true ) ) {
+			$origins[] = ( is_ssl() ? 'https://' : 'http://' ) . $host;
+		}
 	}
 	/**
-	 * Filters the origins whose pages may send enquiries: by default the site's home address's and the request's own.
-	 * A site whose pages are served from another domain than the one its REST API answers on adds that domain's origin.
+	 * Filters the origins whose pages may send enquiries: by default the site's home address's (http and https) and the
+	 * request's own when its host is the site's. A site whose pages are served from another domain than the one its REST
+	 * API answers on adds that domain's origin; so does one whose home is written as a Unicode domain (its punycode).
 	 *
 	 * @param string[] $origins Lower-case origins such as "https://example.gr".
 	 */

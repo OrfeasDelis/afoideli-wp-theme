@@ -22,6 +22,7 @@
 import { execFileSync, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import fs from "node:fs";
+import http from "node:http";
 import path from "node:path";
 import { MAIL_DIR, ROOT, harness, startServer } from "./lib.mjs";
 import { siteMail, siteTwin } from "./enquiry-node.mjs";
@@ -119,6 +120,31 @@ async function send(list, { address = nextAddress(), origin = ORIGIN, headers = 
     .filter((file) => !before.has(file))
     .map((file) => fs.readFileSync(path.join(MAIL_DIR, file), "utf8"));
   return { status: response.status, json, headers: response.headers, mails, text };
+}
+
+/** A request as written, through node:http: any Host, any method with a body, any header. */
+function raw(url, { method = "GET", headers = {}, body = null } = {}) {
+  const before = new Set(mailFiles());
+  return new Promise((resolve, reject) => {
+    const target = new URL(url);
+    const request = http.request({ host: target.hostname, port: target.port, path: `${target.pathname}${target.search}`, method, headers: { ...headers, ...(body === null ? {} : { "Content-Length": Buffer.byteLength(body) }) } }, (response) => {
+      const chunks = [];
+      response.on("data", (chunk) => chunks.push(chunk));
+      response.on("end", () => {
+        const text = Buffer.concat(chunks).toString("utf8");
+        let json = null;
+        try {
+          json = JSON.parse(text);
+        } catch {
+          // Not JSON.
+        }
+        resolve({ status: response.statusCode, headers: response.headers, text, json, mails: mailFiles().filter((file) => !before.has(file)) });
+      });
+    });
+    request.on("error", reject);
+    if (body !== null) request.write(body);
+    request.end();
+  });
 }
 
 /** The answer the site's handler gives the same pairs; with `fresh`, limits and spent tokens of its own. */
@@ -799,6 +825,24 @@ section("Review 3: the email is plain text as written, whatever a plugin says; n
       unplug(`refuse-${index}`);
     }
   }
+}
+
+section("Review 4: an origin from the request's own Host counts only when that host is the site's");
+{
+  store("clear");
+  const port = new URL(wp.url).port;
+  const pathOf = (url) => new URL(url).pathname;
+  const body = new URLSearchParams(form({ page: products[20], items: [{ kind: "page" }] })).toString();
+  const formType = { "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8" };
+  const rebound = { Host: "rebound.example", Origin: "http://rebound.example" };
+  const tokenAnswer = await raw(`${wp.url}${pathOf(TOKEN)}`, { headers: { ...rebound, "X-Forwarded-For": nextAddress() } });
+  check("the review's pair (Host: rebound.example, Origin: http://rebound.example) gets no token: 403", tokenAnswer.status === 403 && tokenAnswer.json?.outcome === "refused", `${tokenAnswer.status} ${tokenAnswer.text}`);
+  const sendAnswer = await raw(`${wp.url}${pathOf(SEND)}`, { method: "POST", headers: { ...rebound, ...formType, "X-Forwarded-For": nextAddress() }, body });
+  check("the review's pair cannot send: refused, nothing sent", sendAnswer.json?.outcome === "refused" && sendAnswer.mails.length === 0, `${sendAnswer.status} ${sendAnswer.text}`);
+  const withPort = await raw(`${wp.url}${pathOf(SEND)}`, { method: "POST", headers: { Host: `rebound.example:${port}`, Origin: `http://rebound.example:${port}`, ...formType, "X-Forwarded-For": nextAddress() }, body });
+  check("the same with the server's port: refused, nothing sent", withPort.json?.outcome === "refused" && withPort.mails.length === 0, withPort.text);
+  const https = await raw(`${wp.url}${pathOf(SEND)}`, { method: "POST", headers: { Host: `LOCALHOST:${port}`, Origin: `https://localhost:${port}`, ...formType, "X-Forwarded-For": nextAddress() }, body: new URLSearchParams(form({ fields: { name: "" } })).toString() });
+  check("the site's own host, in capitals, and its https origin: read (here invalid)", https.json?.outcome === "invalid", https.text);
 }
 
 // ---------- without scripts ----------

@@ -20,5 +20,8 @@
   "dependencies": {
     "esbuild": "0.28.2",
     "parse5": "8.0.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0"
   }
 }

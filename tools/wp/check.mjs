@@ -1,8 +1,8 @@
 // node tools/wp/check.mjs: the theme's checks against the running test WordPress and the fixture pack linked in it.
 //
 // For every key of the pack in both languages: status 200, <html lang> and class, the record's title, canonical and
-// alternates, and the body WordPress serves (scripts and the JSON blocks removed, addresses turned back into tokens)
-// equal to the record's pre + main + post. Then the redirects, the Not found page of each language, WordPress's own
+// alternates, and the body WordPress serves (scripts and the JSON blocks removed) equal to the record's pre + main +
+// post with its tokens resolved as SPEC.md says. Then the redirects, the Not found page of each language, WordPress's own
 // page, English page and post in the frame, wp-admin's login and Themes screen, the admin bar, the REST API, the
 // search and the feed. Exits 1 if any check fails.
 import { readFileSync } from "node:fs";
@@ -62,15 +62,25 @@ const url = (sitePath) => {
 };
 const sitePath = (lang, key) => (lang === "el" ? key : key === "/" ? "/en" : `/en${key}`);
 const decode = (text) => text.replace(/&#(\d+);/g, (_, code) => String.fromCodePoint(Number(code))).replace(/&quot;/g, '"').replace(/&#039;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
-const escapeRe = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-/** The body as served, scripts removed and addresses turned back into the pack's tokens. */
+/** The body as served, its scripts (the JSON blocks among them) removed. */
 function servedBody(html) {
   const open = html.match(/<body[^>]*>/);
-  let body = html.slice(open.index + open[0].length, html.lastIndexOf("</body>"));
-  body = body.replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, "").trim();
-  body = body.replaceAll(THEME_URL, "%%THEME%%").replaceAll(MEDIA, "%%MEDIA%%");
-  return body.replace(new RegExp(`(\\s(?:href|action|formAction)=")${escapeRe(BASE)}(/[^"?#]*)`, "gi"), (_, start, path) => `${start}%%URL:${path.length > 1 ? path.replace(/\/+$/, "") : path}%%`);
+  return html.slice(open.index + open[0].length, html.lastIndexOf("</body>")).replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, "").trim();
+}
+/**
+ * The pack's HTML with its tokens resolved as SPEC.md, sections 3.1 and 7 say, independently of the theme, to compare
+ * with what WordPress serves: a token counts only where the pack has one (an address the pack writes out stays as it is
+ * on both sides), whether or not the pack carries %%ALT:…%% yet. %%ALT:<lang>%% is the record's alternate, or the
+ * language's home where there is no record (WordPress's own pages, Not found) or no such alternate.
+ */
+function expand(html, rec) {
+  return html.replace(/%%(?:URL:([^"'<>\s]*?)|ALT:([a-z]{2,3})|THEME|MEDIA)%%/g, (token, path, lang) => {
+    if (token === "%%THEME%%") return THEME_URL;
+    if (token === "%%MEDIA%%") return MEDIA;
+    if (lang !== undefined) return url(rec?.head?.alternates?.[lang] || (lang === "en" ? "/en" : "/"));
+    return url(path);
+  });
 }
 function firstDifference(a, b) {
   let i = 0;
@@ -99,7 +109,7 @@ for (const lang of manifest.langs) {
     }
     check(`${label}: robots by stage`, res.text.includes("<meta name='robots' content='noindex, nofollow' />") === (manifest.site.stage !== "production"));
     check(`${label}: no block library, global styles, emoji, feed links, shortlink or WordPress canonical`, !/wp-block-library|global-styles|wp-emoji|application\/rss\+xml|rel='shortlink'/.test(res.text));
-    const difference = firstDifference(servedBody(res.text), rec.pre + rec.main + rec.post);
+    const difference = firstDifference(servedBody(res.text), expand(rec.pre + rec.main + rec.post, rec));
     check(`${label}: body equals the pack's pre + main + post`, difference === null, difference ?? "");
     compared += 1;
   }
@@ -130,7 +140,7 @@ for (const lang of manifest.langs) {
     check(`${path}: <html lang="${lang}">`, res.text.includes(`<html lang="${lang}"`));
     const title = res.text.match(/<title>([\s\S]*?)<\/title>/);
     check(`${path}: the Not found title`, title !== null && decode(title[1]) === rec.head.title, title?.[1] ?? "none");
-    const difference = firstDifference(servedBody(res.text), rec.pre + rec.main + rec.post);
+    const difference = firstDifference(servedBody(res.text), expand(rec.pre + rec.main + rec.post, null));
     check(`${path}: body equals /__not-found`, difference === null, difference ?? "");
     check(`${path}: no canonical, robots noindex`, !res.text.includes('rel="canonical"') && res.text.includes("noindex"));
   }
@@ -150,8 +160,8 @@ for (const [path, lang, kind] of [
   const body = servedBody(res.text);
   check(`${path}: 200`, res.status === 200, String(res.status));
   check(`${path}: <html lang="${lang}">`, res.text.includes(`<html lang="${lang}" class="${manifest.htmlClass}">`));
-  check(`${path}: starts with the frame's pre and <main>`, body.startsWith(frame.pre + frame.main.replace(/<\/main>$/, "")));
-  check(`${path}: ends with </main> and the frame's post`, body.endsWith("</main>" + frame.post));
+  check(`${path}: starts with the frame's pre and <main>`, body.startsWith(expand(frame.pre + frame.main.replace(/<\/main>$/, ""), null)));
+  check(`${path}: ends with </main> and the frame's post`, body.endsWith("</main>" + expand(frame.post, null)));
   check(`${path}: the site's page hero and the content wrapper`, /<section class="[^"]*fb-page-hero/.test(body) && /<(?:div|article) class="[^"]*afoideli-wp/.test(body));
   check(`${path}: wp-content.css and the block library are loaded`, res.text.includes("/assets/css/wp-content.css") && res.text.includes("wp-block-library"));
   check(`${path}: ${kind} title`, /<title>[^<]+<\/title>/.test(res.text));

@@ -59,16 +59,17 @@ function afd_upload_theme( $zip, $overwrite ) {
 		)
 	);
 	$upgrader = new Theme_Upgrader( $skin );
+	$started  = microtime( true );
 	ob_start();
 	$result = $upgrader->install( $zip, array( 'overwrite_package' => $overwrite ) );
 	$output = ob_get_clean();
 	$text   = trim( preg_replace( '/\s+/', ' ', wp_strip_all_tags( $output ) ) );
-	return array( true === $result, $text, is_wp_error( $result ) ? $result->get_error_message() : '' );
+	return array( true === $result, $text, is_wp_error( $result ) ? $result->get_error_message() : '', round( microtime( true ) - $started, 2 ) );
 }
 
 if ( 'upload' === $afd_action ) {
-	list( $afd_ok, $afd_text, $afd_error ) = afd_upload_theme( $afd['zip'], $afd['overwrite'] ?? '' );
-	echo wp_json_encode( array( 'ok' => $afd_ok, 'output' => $afd_text, 'error' => $afd_error, 'version' => wp_get_theme( 'afoideli' )->get( 'Version' ) ) ), "\n";
+	list( $afd_ok, $afd_text, $afd_error, $afd_seconds ) = afd_upload_theme( $afd['zip'], $afd['overwrite'] ?? '' );
+	echo "\nAFD-RESULT ", wp_json_encode( array( 'ok' => $afd_ok, 'seconds' => $afd_seconds, 'error' => $afd_error, 'unzip' => class_exists( 'ZipArchive' ) ? 'ZipArchive' : 'PclZip', 'version' => wp_get_theme( 'afoideli' )->get( 'Version' ) ) ), "\n";
 	exit( $afd_ok ? 0 : 1 );
 }
 

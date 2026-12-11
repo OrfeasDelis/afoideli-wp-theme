@@ -166,6 +166,7 @@ function afoideli_manifest() {
 		'fonts'     => $fonts,
 		'counts'    => array_map( 'intval', array_intersect_key( $count, array_flip( AFOIDELI_LANGS ) ) ),
 		'files'     => isset( $data['files'] ) && is_array( $data['files'] ) ? $data['files'] : array(),
+		'scripts'   => isset( $data['scripts'] ) && is_array( $data['scripts'] ) ? $data['scripts'] : null,
 	);
 	return $manifest;
 }

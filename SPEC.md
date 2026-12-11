@@ -149,10 +149,12 @@ Data for the scripts, printed before `wp_footer()`:
 ## 8. Scripts
 
 - Classic scripts, `defer`, no framework, no dependencies, ES2020. One global, `window.AFD`.
-- `AFD.config` (the config block), `AFD.url(sitePath)`, `AFD.media(src)` (a record's `/media/…` or a `public/` path to its address), `AFD.t('ns.key', vars)` (the site's words, with its plural rule), `AFD.island(el)` and `AFD.islands(name)` (props), `AFD.shell()` and `AFD.messages()` (promises of the JSON files, fetched once, versioned by `config.version`).
-- A script changes nothing a visitor sees until they act. With scripts off, every page still reads and every link works.
+- `AFD.config` (the config block), `AFD.url(sitePath)`, `AFD.media(src)` (a record's `/media/…` or a `public/` path to its address), `AFD.t('ns.key', vars)` (the site's words, with its plural rule; it reads the words `AFD.messages()` loaded, and a message whose tag `vars` draws with a function gives a DocumentFragment), `AFD.island(el)` and `AFD.islands(name)` (a page island's props, from the islands block; shell islands' props come from `AFD.shell()`), `AFD.shell()` and `AFD.messages()` (promises of the JSON files, fetched once, versioned by `config.version`).
+- `core.js` also gives the page families what the frame is built from: `AFD.ui` (the Escape stack, focus moves and the Tab trap, the page lock, a drawer over its markup, a roving radio group, the toast, the search field) and `AFD.saved` (the saved list's store; `AFD.saved.toggle(button, props)` makes a button a save toggle of `SaveToggle`'s props).
+- A script changes nothing a visitor sees until they act, but where the Node site itself changes the page once it runs, and as it does: the saved list read from storage (the header's count, saved toggles), the results of `/search?q=`, the line of brands' button left out under reduced motion, a picture that fails showing its alt text. With scripts off, every page still reads and every link works.
 - Behaviour, markup, classes, ARIA attributes, focus handling and wording are the Node site's. Where React builds markup only when something opens (the menu panel, search results), the script builds the same markup.
-- `core.js` loads on every page (frame: header, menu, search, saved list, toast, breadcrumb). Page families load their own file only where a record has the islands for it.
+- `core.js` loads on every page (frame: header, menu, search, saved list, toast, breadcrumb). Page families load their own file only where a record has the islands for it: `home.js` with `Hero`, `BrandLine` or `HomeBrowse`; `search-page.js`, which has no island, on the key `/search`. Order: `assets/js/gen/*.js`, `core.js`, then the page's files.
+- `search-page.js` draws each result's card from `data/search-cards-<lang>.json`: `{ format: 1, version, lang, cards: { "<entry href>": { kind: "brand"|"collection"|"product", html, item? } } }`, `html` the card as the results page draws it, in pack form, `item` its save toggle's. A result without a card there is drawn as the Node site draws a match no listing draws.
 
 ## 9. Checks
 

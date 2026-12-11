@@ -203,6 +203,16 @@ check(
   slash ? preview.status === 301 && (preview.location ?? "").includes("hello-world") : preview.status === 200 && /<title>[^<]*Hello world/.test(preview.text),
   `${preview.status} ${preview.location ?? ""}`,
 );
+// A page of the site answers at its address whatever its query: the configurators keep a selection there under names
+// that are also query variables of WordPress's (w: a week, m: a month).
+for (const [sitePath, query] of [
+  ["/collections/ceramica-cielo-itaca", "t=cabinet&w=87&m=202612"],
+  ["/en/collections/zucchetti-octo-x", "fn=basin&m=wall&p=1&page_id=2"],
+  ["/contact", "type=samples&cat=3&preview=true"],
+]) {
+  const answer = await get(`${url(sitePath)}?${query}`);
+  check(`${sitePath}?${query}: the site's page, 200, WordPress's variables left alone`, answer.status === 200 && answer.text.includes(`"key":${JSON.stringify(sitePath.replace(/^\/en(?=\/)/, ""))}`), `${answer.status} ${answer.location ?? ""}`);
+}
 const canonical = url("/collections/kronos-rocks");
 const other = slash ? canonical.replace(/\/$/, "") : `${canonical}/`;
 const post = await get(canonical, { method: "POST", body: "a=1", headers: { "Content-Type": "application/x-www-form-urlencoded" } });

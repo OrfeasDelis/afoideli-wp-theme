@@ -37,9 +37,13 @@ function afoideli_enquiry_early_size() {
 	}
 	$length = isset( $_SERVER['CONTENT_LENGTH'] ) ? (string) $_SERVER['CONTENT_LENGTH'] : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- compared, never printed.
 	if ( 1 !== preg_match( '/^[0-9]{1,9}\z/', $length ) || (int) $length > AFOIDELI_ENQUIRY_MAX_BODY ) {
+		// Written here, not with wp_send_json(), which WordPress reserves for answers outside the REST API.
+		status_header( 413 );
+		header( 'Content-Type: application/json; charset=utf-8' );
 		header( 'Cache-Control: no-store' );
 		header( 'X-Robots-Tag: noindex' );
-		wp_send_json( array( 'outcome' => 'refused' ), 413 );
+		echo wp_json_encode( array( 'outcome' => 'refused' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- JSON of a fixed value.
+		exit;
 	}
 }
 add_action( 'rest_api_init', 'afoideli_enquiry_early_size', 0 );

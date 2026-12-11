@@ -64,7 +64,16 @@ draws it.
   not found, other answers), `islands-report.json` (SPEC 4), `process-report.json` (problems; `<html class>` values).
 
 Discovery is breadth-first from `/` and `/en` over `<a>`/`<area>` links (query and hash dropped), at most 6 requests in
-flight, never into query variants.
+flight, never into query variants. `/search` and `/en/search` are seeds too: no link leads to the results page (the
+search fields and the search form reach it with a query). After the links, every record's page address
+(`content/products|collections|brands|showrooms`, both languages) that no link reached is asked for, and the `/kitchens/`
+address of every product whose `/products/` address redirected: a 3xx is a redirect the theme must know (the kitchen
+compositions: no page links to them), a 200 would be a page no link reaches (stored, and reported), a 404 nothing.
+
+**Each page is fetched twice and the second, warm answer is kept.** The body is the same either way, but the head's
+image preloads are not: a server process's first answers for a language, while it computes its per-process data (the
+frame's catalogue, the search document), preload more images (`/en` cold: 21, warm: 11). Warm answers are the same on
+every request, and the same as the oracle's warm answers; `verify.mjs` fetches the oracle the same way.
 
 ## Processing a page (`lib/page.mjs`)
 
@@ -205,5 +214,25 @@ A `SavedItem` is `{ id, kind: "collection"|"selection"|"model"|"programme", name
 
 ## Verification (`npm run export:verify`)
 
-See `verify.mjs`: (a) bodies rebuilt from the pack against the oracle's, as trees; (b) the PHP side (`verify-pack.php`);
-(c) link targets; (d) picture and theme files; (e) sizes and timings.
+- **a)** For the 47 keys of `sample-keys.json` and `/__not-found`, in both languages (`--all`: every key): the record's
+  status and head against the oracle's warm answer, and the body rebuilt from the pack (`pre` + `main` + `post`, tokens
+  resolved back to the site's addresses) against the oracle's body, as trees: same elements in the same order, same
+  attributes and values, same text. Ignored, as SPEC 9 says: scripts, comments, the hidden boundary, `$ACTION…`
+  inputs, the enquiry form's `token` value and `data-afd-form`, `srcset`/`sizes`, island marks and slots, a trailing
+  slash and the origin in `href`/`action`; `style` values are compared declaration by declaration (the browser
+  re-serialises them). React's ids (`_R_…_`, `_r_…_` in the browser) are equal when they map one to one through the
+  page. Stricter than SPEC 9: `<img src>` is compared, the pack's address mapped back to the optimizer's original.
+  `/__not-found` is compared with the oracle's 404 as Chromium draws it, and its head without preloads (a 404's
+  server head has none: its body is drawn in the browser). Before it trusts a zero, the comparator is run on six planted
+  differences (a class, a text, a removed element, an added attribute, a changed link, a swapped id) on two pages, and
+  must report all twelve.
+- **b)** `verify-pack.php`: requires each index, reads every record (fseek, fread, gzinflate, json_decode) and every
+  fragment, checks `key`/`lang`, the fields, that `pre`/`post` name a fragment, the special keys, and the counts against
+  the manifest; `verify.mjs` also checks each file's size against the manifest.
+- **c)** Every `%%URL:` target in records and fragments is a key of its language, a redirect source, or listed with its
+  reason (the only two: `/afd-export-not-found` and its `/en` form, the footer's language links on `/__not-found`).
+- **d)** Every `%%MEDIA%%/media/…` address is in the site's `generated/media-manifest.json`; every `%%THEME%%/…` file
+  exists in `theme/afoideli/`.
+- **e)** Export wall time (`.work/export-timings.json`), data file sizes, the theme folder's total and its `zip -9` size.
+
+`.work/verify-report.json` holds every detail.

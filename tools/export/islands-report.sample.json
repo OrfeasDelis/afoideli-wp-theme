@@ -1,75 +1,15 @@
 {
   "pages": {
-    "el": 48,
-    "en": 48
+    "el": 1281,
+    "en": 1281
   },
   "islands": [
     {
-      "name": "SaveToggle",
-      "pages": 76,
-      "instances": 2202,
-      "propsBytes": 580860,
-      "maxPropsBytes": 595,
-      "examples": [
-        "/brands/4design",
-        "/brands/kronos",
-        "/categories/accessories"
-      ]
-    },
-    {
-      "name": "FilterBar",
-      "pages": 16,
-      "instances": 16,
-      "propsBytes": 525309,
-      "maxPropsBytes": 164445,
-      "examples": [
-        "/categories/accessories",
-        "/categories/furniture",
-        "/categories/sanitary"
-      ]
-    },
-    {
-      "name": "ContainedImage",
-      "pages": 52,
-      "instances": 1254,
-      "propsBytes": 475624,
-      "maxPropsBytes": 626,
-      "examples": [
-        "/brands/4design",
-        "/brands/kronos",
-        "/categories/accessories"
-      ]
-    },
-    {
-      "name": "GroupedGrids",
-      "pages": 6,
-      "instances": 6,
-      "propsBytes": 378909,
-      "maxPropsBytes": 163845,
-      "examples": [
-        "/categories/sanitary",
-        "/categories/sanitary/washbasins",
-        "/categories/taps"
-      ]
-    },
-    {
-      "name": "GroupNav",
-      "pages": 6,
-      "instances": 6,
-      "propsBytes": 378480,
-      "maxPropsBytes": 163767,
-      "examples": [
-        "/categories/sanitary",
-        "/categories/sanitary/washbasins",
-        "/categories/taps"
-      ]
-    },
-    {
       "name": "MenuPanel",
-      "pages": 96,
-      "instances": 96,
-      "propsBytes": 314353,
-      "maxPropsBytes": 3427,
+      "pages": 2562,
+      "instances": 2562,
+      "propsBytes": 8418802,
+      "maxPropsBytes": 3437,
       "examples": [
         "/afd-export-not-found",
         "/",
@@ -78,10 +18,238 @@
     },
     {
       "name": "FrameNav",
-      "pages": 96,
-      "instances": 96,
-      "propsBytes": 312768,
+      "pages": 2562,
+      "instances": 2562,
+      "propsBytes": 8346996,
       "maxPropsBytes": 3378,
+      "examples": [
+        "/afd-export-not-found",
+        "/",
+        "/brands"
+      ]
+    },
+    {
+      "name": "SwatchGroup",
+      "pages": 1904,
+      "instances": 2454,
+      "propsBytes": 3884091,
+      "maxPropsBytes": 7868,
+      "examples": [
+        "/collections/ceramica-cielo-itaca",
+        "/collections/ceramica-sant-agostino-lunaris",
+        "/collections/florim-araldica"
+      ]
+    },
+    {
+      "name": "SheetOptions",
+      "pages": 1746,
+      "instances": 1746,
+      "propsBytes": 3545084,
+      "maxPropsBytes": 11971,
+      "examples": [
+        "/products/ceramica-cielo-ares-cabinet-unit-with-washbasin",
+        "/products/ceramica-cielo-enjoy-ejbi",
+        "/products/ceramica-cielo-enjoy-ejbs"
+      ]
+    },
+    {
+      "name": "ContainedImage",
+      "pages": 2342,
+      "instances": 10952,
+      "propsBytes": 2924717,
+      "maxPropsBytes": 632,
+      "examples": [
+        "/brands/4design",
+        "/brands/ceramica-cielo",
+        "/brands/ceramica-flaminia"
+      ]
+    },
+    {
+      "name": "SaveToggle",
+      "pages": 2542,
+      "instances": 9444,
+      "propsBytes": 2584415,
+      "maxPropsBytes": 595,
+      "examples": [
+        "/brands/4design",
+        "/brands/antonio-lupi",
+        "/brands/ceramica-cielo"
+      ]
+    },
+    {
+      "name": "ChipImage",
+      "pages": 1628,
+      "instances": 14194,
+      "propsBytes": 2202536,
+      "maxPropsBytes": 252,
+      "examples": [
+        "/collections/ceramica-cielo-itaca",
+        "/collections/ceramica-sant-agostino-lunaris",
+        "/collections/florim-araldica"
+      ]
+    },
+    {
+      "name": "TileColours",
+      "pages": 154,
+      "instances": 154,
+      "propsBytes": 1758325,
+      "maxPropsBytes": 58510,
+      "examples": [
+        "/collections/ceramica-sant-agostino-lunaris",
+        "/collections/florim-araldica",
+        "/collections/florim-archeologie"
+      ]
+    },
+    {
+      "name": "SheetStage",
+      "pages": 2074,
+      "instances": 2074,
+      "propsBytes": 1697109,
+      "maxPropsBytes": 9855,
+      "examples": [
+        "/products/4design-arch-s10p15",
+        "/products/4design-arch-s11p37",
+        "/products/4design-arch-s13p26"
+      ]
+    },
+    {
+      "name": "Gallery",
+      "pages": 964,
+      "instances": 964,
+      "propsBytes": 1417357,
+      "maxPropsBytes": 9891,
+      "examples": [
+        "/products/ceramica-cielo-ares-cabinet-unit-with-washbasin",
+        "/products/ceramica-cielo-enjoy-ejbi",
+        "/products/ceramica-cielo-enjoy-ejbs"
+      ]
+    },
+    {
+      "name": "EnquirySiteProvider",
+      "pages": 2562,
+      "instances": 2562,
+      "propsBytes": 1329678,
+      "maxPropsBytes": 560,
+      "examples": [
+        "/afd-export-not-found",
+        "/",
+        "/brands"
+      ]
+    },
+    {
+      "name": "FinishLinkProvider",
+      "pages": 2074,
+      "instances": 2074,
+      "propsBytes": 1195287,
+      "maxPropsBytes": 3467,
+      "examples": [
+        "/products/4design-arch-s10p15",
+        "/products/4design-arch-s11p37",
+        "/products/4design-arch-s13p26"
+      ]
+    },
+    {
+      "name": "EnquiryForm",
+      "pages": 2484,
+      "instances": 2484,
+      "propsBytes": 1085570,
+      "maxPropsBytes": 607,
+      "examples": [
+        "/brands/4design",
+        "/brands/antonio-lupi",
+        "/brands/ceramica-cielo"
+      ]
+    },
+    {
+      "name": "LiveEnquiryForm",
+      "pages": 2484,
+      "instances": 2484,
+      "propsBytes": 1085570,
+      "maxPropsBytes": 607,
+      "examples": [
+        "/brands/4design",
+        "/brands/antonio-lupi",
+        "/brands/ceramica-cielo"
+      ]
+    },
+    {
+      "name": "TechDisclosure",
+      "pages": 416,
+      "instances": 416,
+      "propsBytes": 822887,
+      "maxPropsBytes": 7477,
+      "examples": [
+        "/collections/antonio-lupi-street",
+        "/collections/ceramica-sant-agostino-lunaris",
+        "/collections/euval-matheria"
+      ]
+    },
+    {
+      "name": "FilterBar",
+      "pages": 38,
+      "instances": 38,
+      "propsBytes": 586974,
+      "maxPropsBytes": 164445,
+      "examples": [
+        "/categories/accessories",
+        "/categories/furniture",
+        "/categories/sanitary"
+      ]
+    },
+    {
+      "name": "ErrorContactProvider",
+      "pages": 2562,
+      "instances": 2562,
+      "propsBytes": 465003,
+      "maxPropsBytes": 190,
+      "examples": [
+        "/afd-export-not-found",
+        "/",
+        "/brands"
+      ]
+    },
+    {
+      "name": "Breadcrumb",
+      "pages": 2558,
+      "instances": 2558,
+      "propsBytes": 444187,
+      "maxPropsBytes": 253,
+      "examples": [
+        "/brands",
+        "/brands/4design",
+        "/brands/antonio-lupi"
+      ]
+    },
+    {
+      "name": "GroupedGrids",
+      "pages": 8,
+      "instances": 8,
+      "propsBytes": 394976,
+      "maxPropsBytes": 163845,
+      "examples": [
+        "/categories/sanitary",
+        "/categories/sanitary/washbasins",
+        "/categories/sanitary/wc"
+      ]
+    },
+    {
+      "name": "GroupNav",
+      "pages": 8,
+      "instances": 8,
+      "propsBytes": 394404,
+      "maxPropsBytes": 163767,
+      "examples": [
+        "/categories/sanitary",
+        "/categories/sanitary/washbasins",
+        "/categories/sanitary/wc"
+      ]
+    },
+    {
+      "name": "Header",
+      "pages": 2562,
+      "instances": 2562,
+      "propsBytes": 386870,
+      "maxPropsBytes": 159,
       "examples": [
         "/afd-export-not-found",
         "/",
@@ -100,6 +268,18 @@
       ]
     },
     {
+      "name": "Shortlist",
+      "pages": 2562,
+      "instances": 2562,
+      "propsBytes": 139629,
+      "maxPropsBytes": 56,
+      "examples": [
+        "/afd-export-not-found",
+        "/",
+        "/brands"
+      ]
+    },
+    {
       "name": "ItacaConfigurator",
       "pages": 2,
       "instances": 2,
@@ -111,35 +291,35 @@
       ]
     },
     {
-      "name": "SwatchGroup",
-      "pages": 18,
-      "instances": 36,
-      "propsBytes": 77257,
-      "maxPropsBytes": 7640,
+      "name": "SectionNav",
+      "pages": 360,
+      "instances": 360,
+      "propsBytes": 80194,
+      "maxPropsBytes": 318,
       "examples": [
-        "/collections/ceramica-cielo-itaca",
-        "/collections/florim-cement",
-        "/collections/zucchetti-octo-x"
+        "/collections/4design-arch",
+        "/collections/4design-bark",
+        "/collections/4design-deco-laser"
       ]
     },
     {
-      "name": "SheetOptions",
-      "pages": 12,
-      "instances": 12,
-      "propsBytes": 55747,
-      "maxPropsBytes": 11450,
+      "name": "TileTabs",
+      "pages": 304,
+      "instances": 304,
+      "propsBytes": 41819,
+      "maxPropsBytes": 202,
       "examples": [
-        "/products/ceramica-cielo-ares-cabinet-unit-with-washbasin",
-        "/products/ceramica-flaminia-app-ap118g",
-        "/products/fantini-nostromo-8702w259"
+        "/collections/ceramica-sant-agostino-lunaris",
+        "/collections/effe-yoku",
+        "/collections/euval-matheria"
       ]
     },
     {
-      "name": "EnquirySiteProvider",
-      "pages": 96,
-      "instances": 96,
-      "propsBytes": 49824,
-      "maxPropsBytes": 560,
+      "name": "SaveMarkProvider",
+      "pages": 2562,
+      "instances": 2562,
+      "propsBytes": 38430,
+      "maxPropsBytes": 15,
       "examples": [
         "/afd-export-not-found",
         "/",
@@ -147,39 +327,15 @@
       ]
     },
     {
-      "name": "ChipImage",
-      "pages": 16,
-      "instances": 290,
-      "propsBytes": 45126,
-      "maxPropsBytes": 221,
+      "name": "PhotoRow",
+      "pages": 40,
+      "instances": 40,
+      "propsBytes": 37045,
+      "maxPropsBytes": 1852,
       "examples": [
-        "/collections/ceramica-cielo-itaca",
-        "/collections/florim-cement",
-        "/collections/zucchetti-octo-x"
-      ]
-    },
-    {
-      "name": "EnquiryForm",
-      "pages": 58,
-      "instances": 58,
-      "propsBytes": 24398,
-      "maxPropsBytes": 513,
-      "examples": [
-        "/brands/4design",
-        "/brands/kronos",
-        "/collections/4design-arch"
-      ]
-    },
-    {
-      "name": "LiveEnquiryForm",
-      "pages": 58,
-      "instances": 58,
-      "propsBytes": 24398,
-      "maxPropsBytes": 513,
-      "examples": [
-        "/brands/4design",
-        "/brands/kronos",
-        "/collections/4design-arch"
+        "/collections/4design-arch",
+        "/collections/4design-milled",
+        "/collections/4design-wave"
       ]
     },
     {
@@ -195,39 +351,15 @@
       ]
     },
     {
-      "name": "FinishLinkProvider",
-      "pages": 14,
-      "instances": 14,
-      "propsBytes": 18711,
-      "maxPropsBytes": 3313,
+      "name": "SheetAxes",
+      "pages": 6,
+      "instances": 6,
+      "propsBytes": 19390,
+      "maxPropsBytes": 5672,
       "examples": [
-        "/products/ceramica-cielo-ares-cabinet-unit-with-washbasin",
-        "/products/ceramica-flaminia-app-ap118g",
-        "/products/fantini-nostromo-8702w259"
-      ]
-    },
-    {
-      "name": "ErrorContactProvider",
-      "pages": 96,
-      "instances": 96,
-      "propsBytes": 17424,
-      "maxPropsBytes": 190,
-      "examples": [
-        "/afd-export-not-found",
-        "/",
-        "/brands"
-      ]
-    },
-    {
-      "name": "TechDisclosure",
-      "pages": 10,
-      "instances": 10,
-      "propsBytes": 16572,
-      "maxPropsBytes": 4386,
-      "examples": [
-        "/collections/euval-matheria",
-        "/collections/kronos-rocks",
-        "/collections/mutina-emisferi"
+        "/products/decor-walther-accessories-brownie-ssp",
+        "/products/decor-walther-accessories-kr-tab",
+        "/products/decor-walther-accessories-stone-hte"
       ]
     },
     {
@@ -239,42 +371,6 @@
       "examples": [
         "/",
         "/en"
-      ]
-    },
-    {
-      "name": "Header",
-      "pages": 96,
-      "instances": 96,
-      "propsBytes": 14504,
-      "maxPropsBytes": 159,
-      "examples": [
-        "/afd-export-not-found",
-        "/",
-        "/brands"
-      ]
-    },
-    {
-      "name": "Breadcrumb",
-      "pages": 92,
-      "instances": 92,
-      "propsBytes": 10879,
-      "maxPropsBytes": 233,
-      "examples": [
-        "/brands",
-        "/brands/4design",
-        "/brands/kronos"
-      ]
-    },
-    {
-      "name": "SheetStage",
-      "pages": 14,
-      "instances": 14,
-      "propsBytes": 10737,
-      "maxPropsBytes": 2849,
-      "examples": [
-        "/products/ceramica-cielo-ares-cabinet-unit-with-washbasin",
-        "/products/ceramica-flaminia-app-ap118g",
-        "/products/fantini-nostromo-8702w259"
       ]
     },
     {
@@ -314,46 +410,11 @@
       ]
     },
     {
-      "name": "Gallery",
-      "pages": 4,
-      "instances": 4,
-      "propsBytes": 7949,
-      "maxPropsBytes": 2885,
-      "examples": [
-        "/products/ceramica-cielo-ares-cabinet-unit-with-washbasin",
-        "/products/zucchetti-z94281",
-        "/en/products/ceramica-cielo-ares-cabinet-unit-with-washbasin"
-      ]
-    },
-    {
-      "name": "TileColours",
-      "pages": 2,
-      "instances": 2,
-      "propsBytes": 7214,
-      "maxPropsBytes": 3615,
-      "examples": [
-        "/collections/florim-cement",
-        "/en/collections/florim-cement"
-      ]
-    },
-    {
-      "name": "SectionNav",
-      "pages": 34,
-      "instances": 34,
-      "propsBytes": 5595,
-      "maxPropsBytes": 269,
-      "examples": [
-        "/collections/4design-arch",
-        "/collections/antonio-lupi-collage",
-        "/collections/ceramica-cielo-itaca"
-      ]
-    },
-    {
-      "name": "Shortlist",
-      "pages": 96,
-      "instances": 96,
-      "propsBytes": 5232,
-      "maxPropsBytes": 56,
+      "name": "FooterLanguages",
+      "pages": 2562,
+      "instances": 2562,
+      "propsBytes": 5124,
+      "maxPropsBytes": 2,
       "examples": [
         "/afd-export-not-found",
         "/",
@@ -361,15 +422,38 @@
       ]
     },
     {
-      "name": "PhotoRow",
-      "pages": 6,
-      "instances": 6,
-      "propsBytes": 4726,
-      "maxPropsBytes": 1289,
+      "name": "SavedCount",
+      "pages": 2562,
+      "instances": 2562,
+      "propsBytes": 5124,
+      "maxPropsBytes": 2,
       "examples": [
-        "/collections/4design-arch",
-        "/collections/fima-slide",
-        "/collections/tubes-terre"
+        "/afd-export-not-found",
+        "/",
+        "/brands"
+      ]
+    },
+    {
+      "name": "Toast",
+      "pages": 2562,
+      "instances": 2562,
+      "propsBytes": 5124,
+      "maxPropsBytes": 2,
+      "examples": [
+        "/afd-export-not-found",
+        "/",
+        "/brands"
+      ]
+    },
+    {
+      "name": "ChartRow",
+      "pages": 2,
+      "instances": 2,
+      "propsBytes": 4812,
+      "maxPropsBytes": 2759,
+      "examples": [
+        "/collections/zebis-smile",
+        "/en/collections/zebis-smile"
       ]
     },
     {
@@ -406,87 +490,38 @@
       ]
     },
     {
-      "name": "TileTabs",
-      "pages": 16,
-      "instances": 16,
-      "propsBytes": 1777,
-      "maxPropsBytes": 202,
+      "name": "TrimProbe",
+      "pages": 92,
+      "instances": 92,
+      "propsBytes": 1196,
+      "maxPropsBytes": 13,
       "examples": [
-        "/collections/effe-yoku",
-        "/collections/euval-matheria",
-        "/collections/florim-cement"
-      ]
-    },
-    {
-      "name": "SaveMarkProvider",
-      "pages": 96,
-      "instances": 96,
-      "propsBytes": 1440,
-      "maxPropsBytes": 15,
-      "examples": [
-        "/afd-export-not-found",
-        "/",
-        "/brands"
+        "/collections/ceramica-cielo-ares",
+        "/collections/ceramica-cielo-ermes",
+        "/collections/inda-testadura"
       ]
     },
     {
       "name": "FinishRest",
-      "pages": 4,
-      "instances": 4,
-      "propsBytes": 250,
+      "pages": 20,
+      "instances": 20,
+      "propsBytes": 1134,
       "maxPropsBytes": 77,
       "examples": [
-        "/collections/ceramica-cielo-itaca",
-        "/collections/inda-testadura",
-        "/en/collections/ceramica-cielo-itaca"
+        "/collections/ceramica-cielo-ares",
+        "/collections/ceramica-cielo-enjoy",
+        "/collections/ceramica-cielo-ermes"
       ]
     },
     {
-      "name": "FooterLanguages",
-      "pages": 96,
-      "instances": 96,
-      "propsBytes": 192,
-      "maxPropsBytes": 2,
+      "name": "StepButtons",
+      "pages": 2,
+      "instances": 2,
+      "propsBytes": 288,
+      "maxPropsBytes": 167,
       "examples": [
-        "/afd-export-not-found",
-        "/",
-        "/brands"
-      ]
-    },
-    {
-      "name": "SavedCount",
-      "pages": 96,
-      "instances": 96,
-      "propsBytes": 192,
-      "maxPropsBytes": 2,
-      "examples": [
-        "/afd-export-not-found",
-        "/",
-        "/brands"
-      ]
-    },
-    {
-      "name": "Toast",
-      "pages": 96,
-      "instances": 96,
-      "propsBytes": 192,
-      "maxPropsBytes": 2,
-      "examples": [
-        "/afd-export-not-found",
-        "/",
-        "/brands"
-      ]
-    },
-    {
-      "name": "TrimProbe",
-      "pages": 4,
-      "instances": 4,
-      "propsBytes": 52,
-      "maxPropsBytes": 13,
-      "examples": [
-        "/collections/inda-testadura",
-        "/products/ceramica-cielo-ares-cabinet-unit-with-washbasin",
-        "/en/collections/inda-testadura"
+        "/collections/zebis-smile",
+        "/en/collections/zebis-smile"
       ]
     }
   ]

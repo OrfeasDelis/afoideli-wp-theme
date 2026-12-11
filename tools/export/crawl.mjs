@@ -1,5 +1,6 @@
-// crawl: fetches every page of the instrumented site from `next start` (port 3201), breadth-first from / and /en over
-// <a>/<area> links, at most 6 requests in flight, and stores each answer raw under .work/crawl/raw/ (status, the
+// crawl: fetches every page of the instrumented site from `next start` (port 3201), breadth-first from / and /en (and
+// /search, which no link leads to) over <a>/<area> links, at most 6 requests in flight, each page twice (the second,
+// warm answer is kept), and stores each answer raw under .work/crawl/raw/ (status, the
 // headers that matter, the HTML, gzipped), so later steps never need the server. Every internal 3xx goes to
 // .work/crawl/redirects.json. It also fetches each language's Not found page (an address that does not exist) and its
 // search list (the address the search fields are given). Each page is then processed (lib/page.mjs) into a crawl-store
@@ -72,12 +73,14 @@ async function crawl() {
   const missing = [];
   const others = [];
   let pages = 0;
+  const probed = { redirects: 0, orphans: [], notFound: 0 };
   const enqueue = (p, from) => {
     if (seen.has(p)) return;
     seen.set(p, from);
     queue.push(p);
   };
-  const seeds = seedsFile ? readJson(seedsFile) : ["/", "/en"];
+  // /search is a page no link leads to (the search fields and form lead to it with a query): a seed of its own.
+  const seeds = seedsFile ? readJson(seedsFile) : ["/", "/en", "/search", "/en/search"];
   for (const s of seeds) enqueue(s, null);
   const follow = !seedsFile;
 
@@ -99,7 +102,15 @@ async function crawl() {
       others.push({ path: sitePath, status: res.status, type, referrer: seen.get(sitePath) });
       return;
     }
-    storeRaw({ sitePath, lang, key, status: res.status, headers: res.headers, html: res.body });
+    // The page again: the answer kept is the warm one. The head's image preloads depend on what the server process has
+    // already computed (its first answers for a language preload more images); warm answers are the same every time and
+    // the same as the oracle's.
+    const warm = await fetchPage(origin, sitePath);
+    if (warm.status !== 200) {
+      others.push({ path: sitePath, status: warm.status, type, referrer: seen.get(sitePath), note: "answered 200, then not" });
+      return;
+    }
+    storeRaw({ sitePath, lang, key, status: warm.status, headers: warm.headers, html: warm.body });
     pages++;
     if (follow) {
       const { links } = processPage(res.body, { mediaBase: LOCK.mediaBase });
@@ -108,7 +119,7 @@ async function crawl() {
     if (pages % 200 === 0) log(`${pages} pages, ${queue.length} queued, ${((Date.now() - started) / 1000).toFixed(0)} s`);
   }
 
-  try {
+  async function drain() {
     const running = new Set();
     while (queue.length > 0 || running.size > 0) {
       while (queue.length > 0 && running.size < CONCURRENCY) {
@@ -120,6 +131,44 @@ async function crawl() {
       }
       if (running.size > 0) await Promise.race(running);
     }
+  }
+
+  try {
+    await drain();
+
+    // Record addresses no link reached: every record's page address in both languages (and a kitchen composition's
+    // /kitchens/ address, once its /products/ address redirects). A 3xx is a redirect the theme must know; a 200 is a
+    // page nothing links to, stored and reported; a 404 is nothing.
+    if (follow) {
+      const records = (folder) => fs.readdirSync(path.join(SITE, "content", folder)).filter((f) => f.endsWith(".json")).map((f) => readJson(path.join(SITE, "content", folder, f)));
+      const candidates = [];
+      for (const [folder, route] of [["products", "products"], ["collections", "collections"], ["brands", "brands"], ["showrooms", "showrooms"]]) {
+        for (const rec of records(folder)) if (typeof rec.slug === "string") for (const lang of LANGS) candidates.push(sitePathOf(lang, `/${route}/${rec.slug}`));
+      }
+      const probe = async (sitePath) => {
+        if (seen.has(sitePath)) return null;
+        seen.set(sitePath, "(probe)");
+        const before = redirects.length;
+        const pagesBefore = pages;
+        const missingBefore = missing.length;
+        await visit(sitePath);
+        if (redirects.length > before) probed.redirects++;
+        if (pages > pagesBefore) probed.orphans.push(sitePath);
+        if (missing.length > missingBefore) {
+          missing.pop(); // a record address that is not a page: not a broken link
+          probed.notFound++;
+        }
+        return redirects.length > before ? redirects[redirects.length - 1] : null;
+      };
+      const kitchens = [];
+      for (let i = 0; i < candidates.length; i += CONCURRENCY) {
+        const done = await Promise.all(candidates.slice(i, i + CONCURRENCY).map(probe));
+        for (const r of done) if (r && r.from.includes("/products/")) kitchens.push(r.from.replace("/products/", "/kitchens/"));
+      }
+      for (let i = 0; i < kitchens.length; i += CONCURRENCY) await Promise.all(kitchens.slice(i, i + CONCURRENCY).map(probe));
+      await drain(); // what the pages no link reached link to
+      log(`probed ${candidates.length + kitchens.length} record addresses: ${probed.redirects} redirect, ${probed.orphans.length} pages no link reached, ${probed.notFound} not found`);
+    }
 
     // The Not found page of each language. An address that does not exist must answer 404, but its server HTML has
     // an empty body (Next.js sends the not-found tree only to the browser), so the record is the exporter's route that
@@ -130,6 +179,7 @@ async function crawl() {
       const missingRes = await fetchPage(origin, missingPath);
       if (missingRes.status !== 404) fail(`${missingPath} answered ${missingRes.status}, expected 404`);
       const sitePath = lang === "el" ? NOT_FOUND_PAGE : `/en${NOT_FOUND_PAGE}`;
+      await fetchPage(origin, sitePath);
       const res = await fetchPage(origin, sitePath);
       if (res.status !== 200) fail(`${sitePath} answered ${res.status}, expected 200 (is the copy instrumented?)`);
       if (titleOf(res.body) !== titleOf(missingRes.body)) fail(`${sitePath} is titled ${titleOf(res.body)}, a 404 ${titleOf(missingRes.body)}`);
@@ -154,7 +204,7 @@ async function crawl() {
   }
   const seconds = (Date.now() - started) / 1000;
   writeJson(path.join(CRAWL, "redirects.json"), redirects);
-  writeJson(path.join(CRAWL, "crawl-report.json"), { seconds, pages, seeds: seedsFile ?? null, redirects: redirects.length, missing, others });
+  writeJson(path.join(CRAWL, "crawl-report.json"), { seconds, pages, seeds: seedsFile ?? null, redirects: redirects.length, missing, others, probed });
   log(`crawled ${pages} pages, ${redirects.length} redirects, ${missing.length} not found, ${others.length} other answers, in ${seconds.toFixed(0)} s`);
 }
 

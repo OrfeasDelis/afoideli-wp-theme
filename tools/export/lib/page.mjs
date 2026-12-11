@@ -89,6 +89,14 @@ function extractHead(head, mediaBase, used, problems) {
   return { head: out, css };
 }
 
+/** The head of a whole document as the pack records it (for checks against the oracle). */
+export function headOf(html, { mediaBase }) {
+  const doc = parseDocument(html);
+  const htmlEl = doc.childNodes.find((n) => n.tagName === "html");
+  const headEl = htmlEl.childNodes.find((n) => n.tagName === "head");
+  return extractHead(headEl, mediaBase, null, []);
+}
+
 /**
  * Processes a page. Returns { htmlClass, head, css, pre, main, post, links, used, problems, islandsSeen }.
  * `links` are the internal site paths the page links to (without query and hash), for the crawl.

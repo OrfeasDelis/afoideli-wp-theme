@@ -19,7 +19,7 @@
 // Answers are compared field by field: the outcome, the problems in order, a new token where the site gives one (and
 // one the site's own check takes), `entered: true` where the site's answer carries the visitor's values, what was sent.
 // Exits 1 on any failure.
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -32,6 +32,7 @@ const STORE = path.join(ROOT, "tools/wp/enquiry-store.php");
 const store = (...args) => execFileSync("php", [STORE, wp.wpDir, ...args], { encoding: "utf8" }).trim();
 const snapshot = () => JSON.parse(execFileSync("php", [path.join(ROOT, "tools/wp/db-snapshot.php"), wp.wpDir, "snapshot"], { encoding: "utf8", maxBuffer: 1 << 26 }));
 const MU = path.join(wp.wpDir, "wp-content/mu-plugins");
+const WORK_DIR = path.join(ROOT, ".work");
 const FAIL = path.join(MAIL_DIR, "fail");
 
 const KEY = Buffer.from(store("key", "form-token"), "hex");
@@ -665,6 +666,100 @@ section("Review 1: white space read in linear time, without PCRE's JIT too; a ru
     delete process.env.AFD_WP_PHP_INI;
     await startServer();
   }
+}
+
+section("Review 2: the lock is the site's own, never waited for long, never skipped");
+{
+  const lockState = () => JSON.parse(store("lock"));
+  const modeOf = (file) => fs.lstatSync(file).mode & 0o7777;
+  const { place, old } = lockState();
+  const folder = place.folder;
+  const file = `${folder}/lock`;
+  fs.rmSync(old, { force: true });
+  store("clear");
+  const first = await send(form({ page: products[13], items: [{ kind: "page" }] }));
+  check("a send makes the lock in a folder of the site's own under the uploads folder, and sends", first.json?.outcome === "sent" && folder.startsWith(`${wp.wpDir}/wp-content/uploads/afoideli-enquiry-`) && /afoideli-enquiry-[0-9a-f]{16}$/.test(folder), `${first.json?.outcome}, ${folder}`);
+  check("the folder is 0700 and the file 0600, both the site's user's, neither a link", modeOf(folder) === 0o700 && modeOf(file) === 0o600 && fs.lstatSync(folder).isDirectory() && fs.lstatSync(file).isFile() && fs.lstatSync(folder).uid === process.getuid(), `${modeOf(folder).toString(8)} ${modeOf(file).toString(8)}`);
+  check("nothing in the shared temporary folder, where the first version kept a world-readable lock", !fs.existsSync(old), old);
+  const other = execFileSync("setpriv", ["--reuid=65534", "--regid=65534", "--clear-groups", "php", "-r", 'echo json_encode([@fopen($argv[1], "r") !== false, @scandir($argv[2]) !== false]);', file, folder], { encoding: "utf8" });
+  check("another account of the server (nobody) can neither open the lock nor list its folder", other === "[false,false]", other);
+
+  // Another process holds the lock: each send waits 2.5 s at most and is answered busy; no worker is held hostage.
+  const holder = spawn("php", ["-r", '$h = fopen($argv[1], "r"); flock($h, LOCK_EX); echo "held\n"; sleep(30);', file], { stdio: ["ignore", "pipe", "inherit"] });
+  await new Promise((resolve) => holder.stdout.once("data", resolve));
+  try {
+    const alone = Date.now();
+    const one = await send(form());
+    const oneMs = Date.now() - alone;
+    check("with the lock held elsewhere (30 s), a send is answered busy once its 2.5 s of tries are over, with a new token, nothing sent", one.json?.outcome === "busy" && one.json.entered === true && typeof one.json.token === "string" && one.mails.length === 0 && oneMs >= 2400 && oneMs < 4500, `${one.json?.outcome} ${oneMs} ms`);
+    const started = Date.now();
+    const timed = async (promise) => {
+      const answer = await promise;
+      return { ...answer, ms: Date.now() - started };
+    };
+    // Six at once, more than the test server's four workers: each worker is given back after its 2.5 s, so all are
+    // answered long before the holder lets go (the review's six sends waited for it, and the site with them).
+    const sends = Array.from({ length: 6 }, () => timed(send(form())));
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    const page = timed(fetch(`${wp.url}/contact/`).then(async (response) => ({ status: response.status, text: await response.text() })));
+    const answers = await Promise.all(sends);
+    const pageAnswer = await page;
+    check(
+      "six sends at once, the lock still held: each answered busy, none waiting for the holder, nothing sent",
+      answers.every((answer) => answer.json?.outcome === "busy" && answer.mails.length === 0) && Math.max(...answers.map((answer) => answer.ms)) < 16000,
+      answers.map((answer) => `${answer.json?.outcome} ${answer.ms} ms`).join(", "),
+    );
+    check("meanwhile a page answers: the workers are given back", pageAnswer.status === 200 && pageAnswer.ms < 12000, `${pageAnswer.status} ${pageAnswer.ms} ms`);
+  } finally {
+    holder.kill("SIGTERM");
+  }
+  await new Promise((resolve) => holder.once("exit", resolve));
+  const after = await send(form({ page: products[14], items: [{ kind: "page" }] }));
+  check("the lock let go, the next send goes", after.json?.outcome === "sent" && after.mails.length === 1, JSON.stringify(after.json));
+
+  // Eight sends of one token at once, each from an address of its own: one email.
+  for (let round = 1; round <= 3; round += 1) {
+    store("clear");
+    const list = form({ page: products[15], items: [{ kind: "page" }] });
+    const beforeRound = mailFiles().length;
+    const answers = await Promise.all(Array.from({ length: 8 }, () => send(list)));
+    const outcomes = answers.map((answer) => answer.json?.outcome);
+    const mails = mailFiles().length - beforeRound;
+    check(`round ${round}: eight sends of one token at once send exactly one email`, outcomes.filter((outcome) => outcome === "sent").length === 1 && outcomes.filter((outcome) => outcome === "expired").length === 7 && mails === 1, `${outcomes.join(",")}; ${mails} emails`);
+  }
+
+  // A lock that cannot be made or is not the site's own: busy, never two emails for one token.
+  const aside = `${folder}.aside`;
+  const target = path.join(WORK_DIR, "review-lock-target");
+  const unusable = [
+    ["WP_TEMP_DIR names a folder that does not exist", () => fs.writeFileSync(path.join(MU, "afd-enquiry-temp-1.php"), `<?php\ndefine( 'WP_TEMP_DIR', ${JSON.stringify(path.join(WORK_DIR, "no-such-folder"))} );\n`), () => fs.rmSync(path.join(MU, "afd-enquiry-temp-1.php"))],
+    ["a link planted where the folder goes", () => { fs.mkdirSync(target, { recursive: true }); fs.renameSync(folder, aside); fs.symlinkSync(target, folder); }, () => { fs.rmSync(folder); fs.renameSync(aside, folder); }],
+    ["the folder open to other users (0755)", () => fs.chmodSync(folder, 0o755), () => fs.chmodSync(folder, 0o700)],
+    ["the lock file another user's", () => fs.chownSync(file, 65534, 65534), () => fs.chownSync(file, process.getuid(), process.getgid())],
+    ["the lock file open to other users (0644)", () => fs.chmodSync(file, 0o644), () => fs.chmodSync(file, 0o600)],
+    ["the lock file a link", () => { fs.renameSync(file, `${file}.aside`); fs.symlinkSync(path.join(target, "planted"), file); }, () => { fs.rmSync(file); fs.renameSync(`${file}.aside`, file); }],
+    ["a plain file where the folder goes", () => { fs.renameSync(folder, aside); fs.writeFileSync(folder, ""); }, () => { fs.rmSync(folder); fs.renameSync(aside, folder); }],
+  ];
+  for (const [name, spoil, mend] of unusable) {
+    store("clear");
+    spoil();
+    try {
+      const problem = lockState().problem;
+      const list = form({ page: products[16], items: [{ kind: "page" }] });
+      const beforeRound = mailFiles().length;
+      const answers = await Promise.all(Array.from({ length: 8 }, () => send(list)));
+      const outcomes = answers.map((answer) => answer.json?.outcome);
+      const mails = mailFiles().length - beforeRound;
+      check(`${name}: eight sends of one token are all busy, no email; administrators are told`, outcomes.every((outcome) => outcome === "busy") && mails === 0 && problem !== null, `${outcomes.join(",")}; ${mails} emails; notice: ${problem}`);
+    } finally {
+      mend();
+    }
+  }
+  check("the link's target got nothing", !fs.existsSync(target) || fs.readdirSync(target).length === 0, fs.existsSync(target) ? fs.readdirSync(target).join(",") : "");
+  fs.rmSync(target, { recursive: true, force: true });
+  check("put back, the lock is usable again", lockState().problem === null);
+  const again = await send(form({ page: products[17], items: [{ kind: "page" }] }));
+  check("put back, a send goes again", again.json?.outcome === "sent" && again.mails.length === 1, JSON.stringify(again.json));
 }
 
 // ---------- without scripts ----------

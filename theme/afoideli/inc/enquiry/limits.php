@@ -195,6 +195,7 @@ function afoideli_enquiry_room( $set, $key, $now ) {
  * @param string $address The client address.
  * @param int    $now     The milliseconds.
  * @return bool
+ * @throws Afoideli_Enquiry_Busy When the lock cannot be had or made.
  */
 function afoideli_enquiry_from_address( $address, $now ) {
 	return afoideli_enquiry_locked(

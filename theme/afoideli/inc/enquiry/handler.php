@@ -60,8 +60,10 @@ function afoideli_enquiry_mail_takes( $read ) {
 }
 
 /**
- * Handles one enquiry: the steps below, and a request whose text a pattern cannot read (inc/enquiry/rules.php:
- * Afoideli_Enquiry_Unreadable, a PCRE error) refused whole, never passed.
+ * Handles one enquiry: the steps below; a request whose text a pattern cannot read (inc/enquiry/rules.php:
+ * Afoideli_Enquiry_Unreadable, a PCRE error) refused whole, never passed; and one whose lock cannot be had or made
+ * (inc/enquiry/store.php: Afoideli_Enquiry_Busy) answered busy, as when the site's window is full, with a new token
+ * and the one it came with unspent.
  *
  * @param array  $pairs   The request's pairs, in order (afoideli_enquiry_parse_body()).
  * @param string $address The client address (afoideli_enquiry_client_address()).
@@ -73,6 +75,12 @@ function afoideli_enquiry_handle( $pairs, $address, $now ) {
 		return afoideli_enquiry_steps( $pairs, $address, $now );
 	} catch ( Afoideli_Enquiry_Unreadable $error ) {
 		return array( 'outcome' => 'refused' );
+	} catch ( Afoideli_Enquiry_Busy $error ) {
+		return array(
+			'outcome' => 'busy',
+			'entered' => true,
+			'token'   => afoideli_enquiry_issue_token( $now ),
+		);
 	}
 }
 

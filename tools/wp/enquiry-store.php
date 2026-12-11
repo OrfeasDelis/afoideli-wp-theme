@@ -17,6 +17,8 @@
  *   php tools/wp/enquiry-store.php <wp-dir> get <option>                an option's value
  *   php tools/wp/enquiry-store.php <wp-dir> address <remote> <forwarded> the client address the theme counts, without the
  *        harness's filter (tools/wp/mu-mail.php): REMOTE_ADDR and X-Forwarded-For as given
+ *   php tools/wp/enquiry-store.php <wp-dir> lock                        JSON: where the enquiry's lock is kept, whether it can
+ *        be (the administrators' notice), and the path the theme's first version used in the temporary folder
  *
  * @package afoideli
  */
@@ -87,6 +89,15 @@ switch ( $argv[2] ?? '' ) {
 		break;
 	case 'get':
 		echo wp_json_encode( get_option( $argv[3], null ) ), "\n";
+		break;
+	case 'lock':
+		echo wp_json_encode(
+			array(
+				'place'   => afoideli_enquiry_lock_place(),
+				'problem' => afoideli_enquiry_lock_problem(),
+				'old'     => trailingslashit( get_temp_dir() ) . 'afoideli-enquiry-' . substr( hash( 'sha256', ABSPATH ), 0, 16 ) . '.lock',
+			)
+		), "\n";
 		break;
 	case 'address':
 		remove_all_filters( 'afoideli_enquiry_client_address' );

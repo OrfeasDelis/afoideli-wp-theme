@@ -79,7 +79,8 @@ function afoideli_enquiry_to_field() {
 }
 
 /**
- * Tells administrators, on the dashboard and on Settings, General, when the setting in use cannot be sent to.
+ * Tells administrators, on the dashboard and on Settings, General, when enquiries cannot be sent: the setting in use
+ * cannot be sent to, or the enquiry's lock cannot be kept. Reads only.
  */
 function afoideli_enquiry_admin_notice() {
 	if ( ! current_user_can( 'manage_options' ) ) {
@@ -88,6 +89,23 @@ function afoideli_enquiry_admin_notice() {
 	$screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
 	if ( null === $screen || ! in_array( $screen->id, array( 'dashboard', 'options-general' ), true ) ) {
 		return;
+	}
+	$lock = afoideli_enquiry_lock_problem();
+	if ( null !== $lock ) {
+		?>
+<div class="notice notice-error">
+	<p><strong><?php esc_html_e( 'Afoi Deli: enquiries cannot be sent.', 'afoideli' ); ?></strong>
+		<?php
+		if ( '' === $lock ) {
+			esc_html_e( 'The uploads folder is not on this server, so the forms cannot keep the lock that lets them take one enquiry at a time. Set WP_TEMP_DIR in wp-config.php to a folder on this server that only WordPress can read.', 'afoideli' );
+		} else {
+			/* translators: %s: a folder on the server. */
+			echo esc_html( sprintf( __( 'The forms keep a lock, which lets them take one enquiry at a time, in %s, and that folder cannot be used: it is a link, other users of the server can read it, it belongs to another user, or it cannot be made. Delete it so that the site makes it again, or set WP_TEMP_DIR in wp-config.php to a folder on this server that only WordPress can read.', 'afoideli' ), $lock ) );
+		}
+		?>
+		<?php esc_html_e( 'Until it is corrected, the site\'s forms tell visitors that the site is busy and give them the showrooms\' phones.', 'afoideli' ); ?></p>
+</div>
+		<?php
 	}
 	$recipients = afoideli_enquiry_recipients();
 	if ( null !== $recipients['to'] ) {

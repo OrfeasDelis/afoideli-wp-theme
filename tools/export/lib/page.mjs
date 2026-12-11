@@ -195,10 +195,14 @@ export function processPage(html, { mediaBase }) {
 
   // The enquiry form: a Server Action's form (it carried $ACTION inputs). Its token is the Node server's signature of
   // the time it was written, per request: emptied (SPEC 3.1, rule 1).
+  const perRequest = new Set();
   for (const form of enquiryForms) {
     edits.addAttrs(form, [["data-afd-form", "enquiry"]]);
     for (const input of findAll(form, (x) => isElement(x) && x.tagName === "input" && attr(x, "name") === "token")) {
-      if (attr(input, "value") !== null) edits.setAttrRaw(input, "value", "");
+      const value = attr(input, "value");
+      if (value === null) continue;
+      edits.setAttrRaw(input, "value", "");
+      if (/^[0-9a-z]{1,11}\.[A-Za-z0-9_-]{43}$/.test(value)) perRequest.add(value);
     }
   }
 
@@ -211,9 +215,12 @@ export function processPage(html, { mediaBase }) {
   const inner = [bodyLoc.startTag.endOffset, bodyLoc.endTag.startOffset];
   const ml = main.sourceCodeLocation;
   if (!ml.endTag) throw new Error("<main> has no end tag");
-  const pre = edits.apply(inner[0], ml.startOffset);
-  const mainHtml = edits.apply(ml.startOffset, ml.endOffset);
-  const post = edits.apply(ml.endOffset, inner[1]);
+  // The same token also travels in the form's island props (live.token): emptied there too. It is a random signature,
+  // so the string occurs nowhere else.
+  const scrub = (html) => [...perRequest].reduce((h, token) => h.split(token).join(""), html);
+  const pre = scrub(edits.apply(inner[0], ml.startOffset));
+  const mainHtml = scrub(edits.apply(ml.startOffset, ml.endOffset));
+  const post = scrub(edits.apply(ml.endOffset, inner[1]));
   return {
     htmlClass: attr(htmlEl, "class"),
     htmlLang: attr(htmlEl, "lang"),

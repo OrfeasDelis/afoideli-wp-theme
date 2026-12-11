@@ -81,7 +81,7 @@ A **page record**:
 
 ### 3.1 What the exporter guarantees about HTML in `pre`, `main`, `post`
 
-1. No `<script>`, no comments, no Next.js or React leftovers that only its runtime reads (the leading hidden boundary `<div hidden>`, `$ACTION…` inputs, `nonce`), and nothing written for one request: the enquiry form's `token` input (the Node server's signature of the time it wrote the form) stays, with an empty value. The enquiry form (the site's Server Action form, `action="#enquiry"`) carries `data-afd-form="enquiry"`.
+1. No `<script>`, no comments, no Next.js or React leftovers that only its runtime reads (the leading hidden boundary `<div hidden>`, `$ACTION…` inputs, `nonce`), and nothing written for one request: the enquiry form's `token` input (the Node server's signature of the time it wrote the form) stays, with an empty value, and that value is emptied in the form's island props too. The enquiry form (the site's Server Action form, `action="#enquiry"`) carries `data-afd-form="enquiry"`.
 2. Every internal link and form action is a token: `%%URL:<site path>%%` followed by the original `?query` and `#hash`, e.g. `href="%%URL:/en/contact%%?type=samples#enquiry"`. Links to other sites, `mailto:`, `tel:` and bare `#hash` are untouched.
 3. Every picture address is direct, with no optimizer in between:
    - a record's picture: `%%MEDIA%%/media/…` (the picture store);

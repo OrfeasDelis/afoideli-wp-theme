@@ -27,10 +27,10 @@ committed). `SPEC.md` sections 3, 4 and 5 are the contract; this file explains h
 | Redirects | 62: the 26 of `content/site/redirects.json`, and 36 the crawl met (9 kitchen compositions × `/products/` and `/kitchens/` × 2 languages, each to its collection page's `#<slug>`) |
 | Client components | 79 files, 64 exports wrapped, 44 names met on pages; kept: 6 shell names met (8 more listed, never met), 13 page names met (RangeExplorer, HeadGallery listed, never met) |
 | Marks | FrameNav, EnquirySiteProvider (on `<main>`), Shortlist, SavedCount, Toast, FooterLanguages once per page; SaveToggle 9,444; FinishLinkProvider and SheetStage 2,074 each; SheetOptions 1,740 and 6 slots (sheets without options); LiveEnquiryForm 2,484; TileTabs 304; TileColours 154; FilterBar 38; SheetAxes 6; Home's three 2 each; the configurators 2 each. No two kept islands share an element. |
-| `data/` | 16.90 MB: `pages-el.pack` 6.67 MB, `pages-en.pack` 5.68 MB, `frags.pack` 3.62 MB (2,566 fragments: 4 `pre`, the rest `post`, which the footer's language links make one per page), `search-*.json` 0.62 MB, indexes 0.24 MB, the rest 0.08 MB |
-| Page islands | page records 12.35 MB with page islands, 10.56 MB without (+1.79 MB, compressed) |
+| `data/` | 16.77 MB: `pages-el.pack` 6.60 MB, `pages-en.pack` 5.62 MB, `frags.pack` 3.62 MB (2,566 fragments: 4 `pre`, the rest `post`, which the footer's language links make one per page), `search-*.json` 0.62 MB, indexes 0.23 MB, the rest 0.08 MB |
+| Page islands | page records 12.22 MB with page islands, 10.56 MB without (+1.66 MB, compressed) |
 | Assets | `css` 0.14 MB, `fonts` 0.15 MB, `img` 3.20 MB, `media` 10.08 MB (9.4 MB of it one PDF, the Kronos journal the demo product `/products/dave-cabinet-highline` offers for download), `js/gen` 0.06 MB |
-| Theme folder | 30.52 MB; `zip -9` 26.52 MB |
+| Theme folder | 30.39 MB; `zip -9` 26.32 MB |
 | Time | `npm run export -- --force`: 189 s (prepare 2, instrument 1, both builds 34 with Turbopack's cache warm (40 and 47 s cold), crawl 136 including processing, assets 2, pack 13); `npm run export:verify` about 40 s, `--all` about 2.5 min |
 
 ## Instrumentation (SPEC 4)
@@ -100,7 +100,12 @@ as `&nbsp;`, `<`/`>` in attributes per the serialisation algorithm.)
 - Removed: comments, `<script>`, the body's first element when it is a `<div hidden>` holding no element, `nonce`
   attributes, `<input name="$ACTION…">`.
 - The form that held `$ACTION` inputs (the enquiry form, `action="#enquiry"`) gets `data-afd-form="enquiry"`; its
-  `token` input keeps its place with `value=""` (it was the Node server's per-request signature).
+  `token` input keeps its place with `value=""` (it was the Node server's per-request signature), and the same value
+  is emptied in the form's island props (`LiveEnquiryForm`'s `live.token`).
+- The form is the variant of a server without mail settings, as the oracle runs: `live.sending` is false and the
+  submit row says «Η αποστολή δεν έχει ρυθμιστεί…» / "Sending is not set up on this copy of the site: nothing is sent."
+  The sending variant needs only `SMTP_HOST`, `ENQUIRY_FROM` and `ENQUIRY_TO` in the environment of the crawl's and the
+  oracle's `next start` (no secret is needed to render it; nothing is sent while crawling).
 - `href` of `<a>`/`<area>` and `action` of `<form>` starting with `/` (not `//`, not `/_next/`): `%%URL:<path>%%` +
   `?query` + `#hash`, re-escaped as React escapes. A path that names a file (`.pdf`, pictures…) or `/_next/…` is
   treated as a file instead (below). Bare `#hash`, `mailto:`, `tel:`, other sites: untouched.

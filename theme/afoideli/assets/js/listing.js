@@ -275,6 +275,10 @@
     let order = "recommended";
     let countFocusable = false;
     const collator = new Intl.Collator(LANG, { sensitivity: "base" });
+    // The site's words name the chips and «Εμφάνιση όλων (n)»: asked for as the listing starts, so that the first
+    // action finds them; an action before they arrive is drawn at once, those words as soon as they are there.
+    let wordsLoaded = false;
+    let acted = false;
     let sorted = items;
 
     // Chips, one per ticked option, keyed as ListHead keys them; a chip removed is drawn anew if ticked again.
@@ -315,6 +319,7 @@
         return;
       }
       if (nav === null) {
+        if (!wordsLoaded) return;
         const label = AFD.t("tpl.pageNav.label");
         nav = h("nav", { class: "ad-pagenav site-pagenav", "aria-label": label }, h("span", { class: "ad-pagenav__label" }, label));
       }
@@ -337,8 +342,8 @@
 
     const limited = props.grid === "models";
 
-    /** The groups' sections, cards, counts and buttons (GroupedGrids), in the sorted order. */
-    function renderGroups(visible, sortedGroups, words) {
+    /** The groups' sections and cards in the sorted order, a group of products showing its first eight (GroupSection). */
+    function placeGroupCards(visible, sortedGroups) {
       placeInOrder(
         groupsBox,
         sortedGroups.map(({ group }) => groupViews.get(group.id).section),
@@ -352,13 +357,19 @@
           members.map((item) => cards.get(item.id)),
         );
         for (const item of members) setHidden(cards.get(item.id), !shown.has(item.id));
-        if (!words) continue;
+      }
+    }
+
+    /** Each group's section, count and «Εμφάνιση όλων (n)», drawn while more than eight of its cards are left. */
+    function renderGroupHeads(visible, sortedGroups) {
+      for (const { group, items: members } of sortedGroups) {
+        const view = groupViews.get(group.id);
         const kept = members.filter((item) => visible.has(item.id)).length;
         setHidden(view.section, kept === 0);
         setCount(view.head, kept, unit);
         if (limited && kept > lib.GROUP_FIRST) {
           const more = moreOf(view);
-          setText(more, AFD.t("tpl.swatchGroup.showAll", { count: String(kept) }));
+          if (wordsLoaded) setText(more, AFD.t("tpl.swatchGroup.showAll", { count: String(kept) }));
           if (more.parentElement !== view.section || more.previousElementSibling !== view.grid) view.grid.after(more);
         } else if (view.more !== null && view.more.parentElement !== null) view.more.remove();
       }
@@ -396,19 +407,22 @@
       // ListHead: the count, its tabindex once a control that hid itself sent focus there, the chips, clear all.
       setCount(countStrong, resultCount, unit);
       setAttr(count, "tabindex", countFocusable ? "-1" : null);
-      const wanted = chosen.map(({ facet, option }) => chipFor(facet, option));
-      for (const [key, chip] of chips) {
-        if (wanted.includes(chip)) continue;
-        chip.remove();
-        chips.delete(key);
+      if (wordsLoaded) {
+        const wanted = chosen.map(({ facet, option }) => chipFor(facet, option));
+        for (const [key, chip] of chips) {
+          if (wanted.includes(chip)) continue;
+          chip.remove();
+          chips.delete(key);
+        }
+        placeInOrder(chipRow, wanted);
       }
-      placeInOrder(chipRow, wanted);
       setHidden(clear, chosen.length === 0);
 
       // The cards: in the sorted order, those the filters leave out hidden.
       if (props.grouped) {
         const sortedGroups = groupsOf(sorted);
-        renderGroups(visible, sortedGroups, true);
+        placeGroupCards(visible, sortedGroups);
+        renderGroupHeads(visible, sortedGroups);
         renderNav(sortedGroups, visible);
       } else {
         placeInOrder(
@@ -425,11 +439,10 @@
 
     /** A visitor's action: the change, then the page drawn from it, then focus where the action sends it. */
     function act(change, focusTarget) {
-      withWords(() => {
-        change();
-        render();
-        if (focusTarget) focusTarget.focus();
-      });
+      acted = true;
+      change();
+      render();
+      if (focusTarget) focusTarget.focus();
     }
 
     // Ticking, in a popover or in the sheet: the browser has ticked the box; the state follows it.
@@ -491,8 +504,12 @@
     // eight cards.
     if (props.grouped) {
       for (const view of groupViews.values()) view.grid.setAttribute("data-ready", "");
-      renderGroups(lib.visibleIds(items, selection), groups, false);
+      placeGroupCards(lib.visibleIds(items, selection), groups);
     }
+    withWords(() => {
+      wordsLoaded = true;
+      if (acted) render();
+    });
   }
 
   function start() {

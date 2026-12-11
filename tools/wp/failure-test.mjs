@@ -1,7 +1,9 @@
-// node tools/wp/failure-test.mjs: the theme with a damaged pack, against the running test WordPress (link mode, fixture
-// linked). For each damage: the front end answers a plain page (503, or 404 where only the Not found page is
-// missing), never an error or a blank page; WordPress's REST API, login and feed are untouched; wp-admin loads and
-// shows the reason in a notice; the debug log holds nothing from the theme. Every file is put back afterwards.
+// node tools/wp/failure-test.mjs: the theme with a damaged pack, against the running test WordPress (link mode; the
+// pack itself in theme/afoideli/data, or a fixture linked there). For each damage: the front end answers a plain page
+// (503, or 404 where only the Not found page is missing), never an error or a blank page; WordPress's REST API, login
+// and feed are untouched; wp-admin loads and shows the reason in a notice; the debug log holds nothing from the
+// theme. Every file is put back afterwards, and the test checks that it is, byte for byte.
+import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { DEBUG_LOG, PASSWORD_FILE, THEME, WORK, harness } from "./lib.mjs";
@@ -31,12 +33,14 @@ await login.arrayBuffer();
 const cookies = login.headers.getSetCookie().map((cookie) => cookie.split(";")[0]).join("; ");
 
 /**
- * Damages a data file for the duration of fn. The fixture's file itself is changed in place (a backup is kept in
- * .work/fixture-backup until it is restored): the theme's link to it stays, as a real upload leaves real files, and
- * PHP's per-process realpath cache cannot keep a worker on an older file.
+ * Damages a data file for the duration of fn. The file itself is changed in place (a backup is kept in
+ * .work/fixture-backup until it is restored), as a real upload leaves real files, so PHP's per-process realpath cache
+ * cannot keep a worker on an older file. Where the data is a fixture linked into the theme, the link stays and the
+ * file it names is the one changed.
  */
 async function withFile(name, damage, fn) {
-  const target = readlinkSync(join(DATA, name));
+  const path = join(DATA, name);
+  const target = lstatSync(path).isSymbolicLink() ? readlinkSync(path) : path;
   const original = readFileSync(target);
   const backup = join(WORK, "fixture-backup", name);
   mkdirSync(dirname(backup), { recursive: true });
@@ -71,6 +75,11 @@ async function frontAndAdmin(label, expect) {
 }
 
 const logBefore = existsSync(DEBUG_LOG) ? readFileSync(DEBUG_LOG, "utf8").length : 0;
+
+// What each damaged file is before the test: a link or a file, and its bytes.
+const DAMAGED = ["manifest.json", "pages-el.pack", "pages-en.pack", "pages-el.idx.php", "pages-en.idx.php"];
+const fingerprint = (name) => `${lstatSync(join(DATA, name)).isSymbolicLink() ? "link" : "file"} ${createHash("sha256").update(readFileSync(join(DATA, name))).digest("hex")}`;
+const before = new Map(DAMAGED.map((name) => [name, fingerprint(name)]));
 
 // 1. No data folder at all.
 const aside = join(WORK, "data-aside");
@@ -145,7 +154,8 @@ for (const path of ["/", "/collections/kronos-rocks/", "/en/collections/kronos-r
   const res = await get(path);
   check(`restored: ${path} 200`, res.status === 200, String(res.status));
 }
-check("restored: every data file is a link again", ["manifest.json", "pages-el.pack", "pages-en.pack", "pages-el.idx.php", "pages-en.idx.php"].every((name) => lstatSync(join(DATA, name)).isSymbolicLink()));
+const changed = DAMAGED.filter((name) => fingerprint(name) !== before.get(name));
+check("restored: every data file is as it was, byte for byte, and a link where it was one", changed.length === 0, changed.join(", "));
 
 const log = existsSync(DEBUG_LOG) ? readFileSync(DEBUG_LOG, "utf8").slice(logBefore).split("\n").filter(Boolean) : [];
 const ours = log.filter((line) => line.includes("/themes/afoideli/") || line.includes(THEME + "/") || line.includes("afoideli_"));

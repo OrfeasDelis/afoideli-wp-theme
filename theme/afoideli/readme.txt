@@ -19,7 +19,17 @@ Every page of the Afoi Deli website (its Node build) is exported, in Greek and i
 * WordPress's search (?s=) goes to the site's search page.
 * While the site is in review, its pages ask search engines not to index them.
 
-The theme writes nothing to the database: no options, no rewrite rules. Switching to another theme returns the site as it was.
+The theme writes nothing to the database on its own: no options, no rewrite rules. The enquiry form keeps short-lived counters in transients (each gone within a day), and the "Enquiries go to" field is stored only when you save it. Switching to another theme returns the site as it was.
+
+= Enquiries =
+
+The site's enquiry forms send each enquiry as one email, in Greek, through WordPress's own mail (wp_mail()); nothing is kept on the site. Where enquiries go:
+
+1. Settings, General, "Enquiries go to": one to five email addresses, separated by commas.
+2. Or, in wp-config.php, which takes the place of the field: define( 'AFOIDELI_ENQUIRY_TO', 'name@example.gr' );
+3. With neither, the Administration Email Address under Settings, General.
+
+The email comes from WordPress's own sending address with the name «Ιστότοπος Αφοί Δελή Ε.Ε.»; replying answers the visitor. Many hosts deliver WordPress's mail only through an SMTP plugin, which also sets the sending address: send yourself an enquiry from the site's Contact page once it is set up. If the address in use is not valid, the forms tell visitors that nothing was sent and give them the showrooms' phones, and wp-admin says so on the dashboard. Behind a proxy or a CDN, every visitor reaches WordPress from the proxy's address and the forms' limits would count them as one: a developer gives the visitor's address with the filter afoideli_enquiry_client_address.
 
 = Menus =
 

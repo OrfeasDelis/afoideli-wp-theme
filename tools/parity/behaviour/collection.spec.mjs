@@ -28,20 +28,16 @@ async function open(page, site, sitePath) {
   if (!site.isOracle) await page.waitForFunction(() => window.AFD.collection !== undefined);
 }
 
-/** Waits until a sideways row stands still (a step scrolls it smoothly). */
-async function still(row) {
-  let last = null;
-  await expect
-    .poll(
-      async () => {
-        const now = await row.evaluate((element) => element.scrollLeft);
-        const same = now === last;
-        last = now;
-        return same;
-      },
-      { intervals: [200] },
-    )
-    .toBe(true);
+/** Does `act` (a step, which scrolls the row smoothly) and waits until the row has stopped: its scrollend, or 3 s. */
+async function scrolled(page, row, act) {
+  await row.evaluate((element) => {
+    window.__afdScrolled = new Promise((resolve) => {
+      element.addEventListener("scrollend", resolve, { once: true });
+      setTimeout(resolve, 3000);
+    });
+  });
+  await act();
+  await page.evaluate(() => window.__afdScrolled);
 }
 
 /** Whether a step button says it is unavailable (aria-disabled="true"). */
@@ -226,8 +222,7 @@ test.describe("the row of photographs", () => {
         for (let steps = 0; !atEnd(await position(row)); steps += 1) {
           expect(steps, "steps to the end").toBeLessThan(8);
           const before = (await position(row)).left;
-          await next.click();
-          await still(row);
+          await scrolled(page, row, () => next.click());
           expect((await position(row)).left).toBeGreaterThan(before);
           await expect(previous).not.toHaveAttribute("aria-disabled", /./u);
         }
@@ -243,8 +238,7 @@ test.describe("the row of photographs", () => {
         await previous.focus();
         for (let steps = 0; !atStart(await position(row)); steps += 1) {
           expect(steps, "steps to the start").toBeLessThan(8);
-          await page.keyboard.press(steps % 2 === 0 ? "Enter" : "Space");
-          await still(row);
+          await scrolled(page, row, () => page.keyboard.press(steps % 2 === 0 ? "Enter" : "Space"));
         }
         await expect(previous).toHaveAttribute("aria-disabled", "true");
         await expect(next).not.toHaveAttribute("aria-disabled", /./u);
@@ -267,8 +261,7 @@ test.describe("the row of photographs", () => {
       await expect(asGrid).toHaveAttribute("aria-checked", "false");
       await expect(asGrid).toHaveAttribute("tabindex", "-1");
       await expect(nav).toHaveCount(1);
-      await section.getByRole("button", { name: t.next }).click();
-      await still(row);
+      await scrolled(page, row, () => section.getByRole("button", { name: t.next }).click());
       await asGrid.click();
       await expect(asGrid).toHaveAttribute("aria-checked", "true");
       await expect(asGrid).toHaveAttribute("tabindex", "0");
@@ -354,8 +347,7 @@ test.describe("the row of photographs", () => {
         section.querySelectorAll(".fb-tile-photos__nav > button")[1].click();
         return section.querySelector(".fb-tile-photos__viewport").scrollLeft;
       });
-    expect(await step()).toBe(0);
-    await still(row);
+    await scrolled(page, row, async () => expect(await step()).toBe(0));
     const first = (await position(row)).left;
     expect(first).toBeGreaterThan(0);
     await page.emulateMedia({ reducedMotion: "reduce" });
@@ -404,8 +396,7 @@ test.describe("the row of colour charts", () => {
       await next.focus();
       for (let steps = 0; !atEnd(await position(row)); steps += 1) {
         expect(steps, "steps to the end").toBeLessThan(8);
-        await page.keyboard.press("Enter");
-        await still(row);
+        await scrolled(page, row, () => page.keyboard.press("Enter"));
         await expect(previous).not.toHaveAttribute("aria-disabled", /./u);
       }
       await expect(next).toHaveAttribute("aria-disabled", "true");
@@ -418,8 +409,7 @@ test.describe("the row of colour charts", () => {
       await expect.poll(async () => (await position(row)).scroll).toBeGreaterThan(PHONE.width);
       const box = await position(row);
       await expect.poll(() => unavailable(previous)).toBe(atStart(box));
-      await previous.click();
-      await still(row);
+      await scrolled(page, row, () => previous.click());
       expect((await position(row)).left).toBeLessThan(box.left);
     });
   }

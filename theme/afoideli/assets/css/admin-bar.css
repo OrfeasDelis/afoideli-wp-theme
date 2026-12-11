@@ -1,0 +1,59 @@
+/* The admin bar of a logged-in user (WordPress's #wpadminbar: 32px tall, 46px up to 782px, and scrolled away with the
+   page up to 600px) over the site's sticky and fixed pieces: the header, the menu panel, the section nav, the product
+   stage and the drawers move down by the bar's height while the bar stays in view, so that none of them, and no close
+   button, is hidden under it. Loaded only when the bar shows; WordPress gives <body> the class admin-bar then. */
+
+html:has(> body.admin-bar) {
+  scroll-padding-top: calc(var(--header-h) + var(--wp-admin--admin-bar--height, 32px));
+}
+.admin-bar .header,
+.admin-bar .header--over {
+  top: var(--wp-admin--admin-bar--height, 32px);
+}
+.admin-bar .menu-panel {
+  top: calc(var(--header-h) + var(--wp-admin--admin-bar--height, 32px));
+  max-height: calc(100vh - var(--header-h) - var(--wp-admin--admin-bar--height, 32px));
+}
+.admin-bar .section-nav {
+  top: calc(var(--header-h) + var(--wp-admin--admin-bar--height, 32px));
+}
+.admin-bar .ad-drawer {
+  top: var(--wp-admin--admin-bar--height, 32px);
+}
+@media (min-width: 1051px) and (min-height: 800px) {
+  .admin-bar .fb-product-stage {
+    top: calc(var(--header-h) + var(--fb-c-gap) + var(--wp-admin--admin-bar--height, 32px));
+  }
+}
+@media (max-width: 760px) {
+  html:has(> body.admin-bar) {
+    scroll-padding-top: calc(var(--header-h-mobile) + var(--wp-admin--admin-bar--height, 46px));
+  }
+  .admin-bar .menu-panel {
+    top: calc(var(--header-h-mobile) + var(--wp-admin--admin-bar--height, 46px));
+    max-height: calc(100vh - var(--header-h-mobile) - var(--wp-admin--admin-bar--height, 46px));
+  }
+  .admin-bar .section-nav {
+    top: calc(var(--header-h-mobile) + var(--wp-admin--admin-bar--height, 46px));
+  }
+}
+/* Up to 600px the bar scrolls away with the page, so the sticky pieces keep the window's top edge; Home's header, out
+   of the flow, and the drawers still start under the bar. */
+@media (max-width: 600px) {
+  html:has(> body.admin-bar) {
+    scroll-padding-top: var(--header-h-mobile);
+  }
+  .admin-bar .header {
+    top: 0;
+  }
+  .admin-bar .header--over {
+    top: var(--wp-admin--admin-bar--height, 46px);
+  }
+  .admin-bar .menu-panel {
+    top: var(--header-h-mobile);
+    max-height: calc(100vh - var(--header-h-mobile));
+  }
+  .admin-bar .section-nav {
+    top: var(--header-h-mobile);
+  }
+}

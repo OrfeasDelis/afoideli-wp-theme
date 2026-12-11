@@ -15,7 +15,13 @@
     "assets": "node tools/export/assets.mjs",
     "pack": "node tools/export/pack.mjs",
     "export": "node tools/export/export.mjs",
-    "export:verify": "node tools/export/verify.mjs"
+    "export:verify": "node tools/export/verify.mjs",
+    "wp:setup": "node tools/wp/setup.mjs",
+    "wp:start": "node tools/wp/start.mjs",
+    "wp:stop": "node tools/wp/stop.mjs",
+    "wp:log": "node tools/wp/log.mjs",
+    "wp:fixture": "node tools/wp/fixture.mjs",
+    "zip": "node tools/zip.mjs"
   },
   "dependencies": {
     "esbuild": "0.28.2",

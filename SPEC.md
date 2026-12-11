@@ -114,7 +114,7 @@ On the Node site, a component that reacts to the visitor is a React client compo
 
 Request flow, front end only (never in wp-admin, REST, AJAX, cron or feeds):
 
-1. `do_parse_request`: take the request's path relative to the site's home path. `/en` or `/en/…` is English, anything else Greek. Paths under `/wp-` are left alone.
+1. `do_parse_request`: take the request's path relative to the site's home path. `/en` or `/en/…` is English, anything else Greek. Paths under `/wp-` are left alone, and so is a request whose query names one of WordPress's public query variables (`?p=`, `?page_id=`, `?preview=`, `?feed=`, `?rest_route=`, a plugin's own), whatever its path: the site's own parameters (`q`, `type`, `showroom`, `category`) must never be one. WordPress's `?s=` on a language's home goes to that language's `/search` with `q`.
 2. A path in `redirects.json` answers 301 to its target.
 3. A key in the language's index is a **pack page**: WordPress's own parsing and its main database query are skipped, the answer is 200, and `views/pack-page.php` prints the record. When the address is not in its canonical form (section 7), GET and HEAD answer 301 to it, query kept.
 4. Anything else is WordPress's: pages, posts, WooCommerce, in the frame of `/__frame`. What WordPress cannot find is `404.php`, which prints `/__not-found`.

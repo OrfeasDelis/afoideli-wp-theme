@@ -3,7 +3,8 @@
 // re-exports the functions the site's client code calls; nothing is rewritten. process.env.MEDIA_BASE_URL is the
 // build's value (site.lock.json), as next.config.ts writes it into the site's browser code; process.env.NODE_ENV is
 // "production". next-intl, imported by the enquiry checks' one hook (useProblemWords, not exported here), is replaced
-// by a stub that throws if called; tree-shaking leaves it out.
+// by a stub that throws if called; tree-shaking leaves it out. next/navigation, imported by the enquiry form's result
+// reader for its one function that asks Next.js (unanswered, not exported), is replaced the same way.
 //
 // One entry per file of tools/export/gen-entries/: `export default { name, file, doc, source }`. `name` is the member
 // of window.AFD.lib, `file` the script's name in assets/js/gen/, `source` the entry module (TypeScript, the site's
@@ -35,8 +36,13 @@ const stubNextIntl = {
   name: "stub-next-intl",
   setup(build) {
     build.onResolve({ filter: /^next-intl$/ }, () => ({ path: "next-intl", namespace: "afd-stub" }));
-    build.onLoad({ filter: /.*/, namespace: "afd-stub" }, () => ({
+    build.onResolve({ filter: /^next\/navigation$/ }, () => ({ path: "next/navigation", namespace: "afd-stub" }));
+    build.onLoad({ filter: /^next-intl$/, namespace: "afd-stub" }, () => ({
       contents: 'const no = () => { throw new Error("next-intl is not available in the theme"); }; export const useLocale = no; export const useTranslations = no;',
+      loader: "js",
+    }));
+    build.onLoad({ filter: /^next\/navigation$/, namespace: "afd-stub" }, () => ({
+      contents: 'const no = () => { throw new Error("next/navigation is not available in the theme"); }; export const unstable_isUnrecognizedActionError = no; export const usePathname = no;',
       loader: "js",
     }));
   },

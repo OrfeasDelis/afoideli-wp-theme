@@ -46,8 +46,18 @@ async function openForm(page, site, sitePath) {
 }
 
 /** Whether the target's form sends: the oracle draws no caption beside its button then, the theme names its route. */
+/** Whether the test mail server's launcher (tools/parity/enquiry-oracle.mjs) serves this oracle: its mail can be read. */
+function servedBySink(site) {
+  try {
+    const marker = JSON.parse(fs.readFileSync(path.join(MAILBOX.oracle, "oracle.json"), "utf8"));
+    return new URL(marker.origin).origin === new URL(site.origin).origin;
+  } catch {
+    return false;
+  }
+}
+
 async function sends(page, site) {
-  if (site.isOracle) return (await page.locator("#enquiry form .ad-btnrow .ad-caption").count()) === 0;
+  if (site.isOracle) return (await page.locator("#enquiry form .ad-btnrow .ad-caption").count()) === 0 && servedBySink(site);
   return page.evaluate(() => Boolean(window.AFD.config && window.AFD.config.enquiry && window.AFD.config.enquiry.send));
 }
 
@@ -336,7 +346,7 @@ test("without scripts the form is never lost silently: the site sends it; the th
     const form = page.locator("#enquiry form");
     // Whether the target sends: the oracle draws no caption beside its button then; the theme's page names its route.
     const config = site.isOracle ? {} : JSON.parse((await page.locator("#afoideli-config").textContent()) ?? "{}");
-    const sending = site.isOracle ? (await form.locator(".ad-btnrow .ad-caption").count()) === 0 : Boolean(config.enquiry && config.enquiry.send);
+    const sending = site.isOracle ? (await form.locator(".ad-btnrow .ad-caption").count()) === 0 && servedBySink(site) : Boolean(config.enquiry && config.enquiry.send);
     test.skip(!sending, "this target does not send");
     const before = mailFiles(site);
     await fill(form, "el", { name: "Χωρίς Σενάρια", email: "noscript@example.com", message: "Χωρίς σενάρια" });

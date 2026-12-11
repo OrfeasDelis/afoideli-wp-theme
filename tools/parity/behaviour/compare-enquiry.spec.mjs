@@ -47,8 +47,18 @@ async function openForm(page, site, sitePath) {
   return page.locator("#enquiry form");
 }
 
+/** Whether the test mail server's launcher (tools/parity/enquiry-oracle.mjs) serves this oracle: its mail can be read. */
+function servedBySink(site) {
+  try {
+    const marker = JSON.parse(fs.readFileSync(path.join(MAILBOX.oracle, "oracle.json"), "utf8"));
+    return new URL(marker.origin).origin === new URL(site.origin).origin;
+  } catch {
+    return false;
+  }
+}
+
 async function sends(page, site) {
-  if (site.isOracle) return (await page.locator("#enquiry form .ad-btnrow .ad-caption").count()) === 0;
+  if (site.isOracle) return (await page.locator("#enquiry form .ad-btnrow .ad-caption").count()) === 0 && servedBySink(site);
   return page.evaluate(() => Boolean(window.AFD.config && window.AFD.config.enquiry && window.AFD.config.enquiry.send));
 }
 

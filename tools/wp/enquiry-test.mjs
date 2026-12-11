@@ -762,6 +762,45 @@ section("Review 2: the lock is the site's own, never waited for long, never skip
   check("put back, a send goes again", again.json?.outcome === "sent" && again.mails.length === 1, JSON.stringify(again.json));
 }
 
+section("Review 3: the email is plain text as written, whatever a plugin says; no attachment");
+{
+  store("clear");
+  const plugin = (name, code) => fs.writeFileSync(path.join(MU, `afd-enquiry-mail-${name}.php`), `<?php\n${code}\n`);
+  const unplug = (name) => fs.rmSync(path.join(MU, `afd-enquiry-mail-${name}.php`), { force: true });
+  const hostile = 'Please confirm the order <a href="https://evil.example/login">here</a><img src="https://evil.example/pixel.gif"><form action="https://evil.example"><input name=password></form>';
+  const cases = [
+    ["html", "add_filter( 'wp_mail_content_type', static function () { return 'text/html'; } );"],
+    ["charset", "add_filter( 'wp_mail_charset', static function () { return 'ISO-8859-1'; } );"],
+    ["template", "add_action( 'phpmailer_init', static function ( $m ) { $m->isHTML( true ); $m->Body = '<html><body>' . $m->Body . '</body></html>'; $m->AltBody = 'plain'; $m->Ical = 'BEGIN:VCALENDAR'; }, 10 );"],
+  ];
+  for (const [name, code] of cases) {
+    plugin(name, code);
+    try {
+      await valid(`a plugin (${name}): the email is still the site's, plain text`, { page: products[18], items: [{ kind: "page" }], fields: { message: hostile } });
+      const last = mailFiles().at(-1);
+      const raw = fs.readFileSync(path.join(MAIL_DIR, last), "utf8");
+      check(`a plugin (${name}): one part, text/plain UTF-8, the markup only words in it`, /^Content-Type: text\/plain; charset=UTF-8$/im.test(raw) && !/multipart|text\/html|text\/calendar/i.test(raw) && parseMail(raw).text.includes(hostile), raw.match(/^Content-Type:.*$/im)?.[0]);
+    } finally {
+      unplug(name);
+    }
+  }
+  const refusals = [
+    ["an attachment through wp_mail", "add_filter( 'wp_mail', static function ( $args ) { $args['attachments'] = array( __FILE__ ); return $args; } );"],
+    ["an attachment at phpmailer_init", "add_action( 'phpmailer_init', static function ( $m ) { $m->addStringAttachment( 'x', 'x.txt' ); }, 10 );"],
+    ["an embedded picture", "add_action( 'phpmailer_init', static function ( $m ) { $m->addStringEmbeddedImage( 'x', 'cid1', 'x.png' ); }, 10 );"],
+    ["a Content-Type header added by hand", "add_action( 'phpmailer_init', static function ( $m ) { $m->addCustomHeader( 'Content-Type', 'text/html' ); }, 10 );"],
+  ];
+  for (const [index, [name, code]] of refusals.entries()) {
+    plugin(`refuse-${index}`, code);
+    try {
+      const answer = await send(form({ page: products[19], items: [{ kind: "page" }] }));
+      check(`${name}: nothing sent, the visitor told it failed`, answer.json?.outcome === "failed" && answer.mails.length === 0, JSON.stringify(answer.json));
+    } finally {
+      unplug(`refuse-${index}`);
+    }
+  }
+}
+
 // ---------- without scripts ----------
 section("The form posted without scripts: never sent, never silently");
 {

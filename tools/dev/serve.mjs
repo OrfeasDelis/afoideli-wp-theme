@@ -1,7 +1,9 @@
 // A test stand for the theme, not a product: serves pack pages as SPEC 6 says the theme prints them, so the scripts of
 // theme/afoideli/assets/js can be run and tested before WordPress is there. Reads the pack (theme/afoideli/data), prints
 // <!DOCTYPE html>, <html lang class>, a head with the title and the stylesheets, then pre, main and post with their
-// tokens replaced (SPEC 7 with slash: true), the two JSON blocks and the scripts with defer: assets/js/gen/*.js, core.js,
+// tokens replaced (SPEC 7 with slash: true), the two JSON blocks and the scripts with defer, chosen as the theme chooses
+// them (SPEC 8): by assets/js/scripts.json, read on every request, its core files, then the files of each island the
+// record holds and of its key, each once and only when the file exists; without a map, assets/js/gen/*.js, core.js,
 // then the page's own files. /theme/… serves theme/afoideli/…; /en and /en/… are English; an address without its
 // trailing slash answers 301 to the slash form; a path of redirects.json answers 301; an unknown key answers
 // /__not-found with status 404. data/search-cards-<lang>.json comes from .work/dev when the pack has none.
@@ -35,9 +37,11 @@ const TYPES = {
   ".pdf": "application/pdf",
   ".txt": "text/plain; charset=utf-8",
 };
-/** Page files and the islands that make a record load them (SPEC 8); search-page.js goes with the key /search. */
+/** Without a scripts map: page files and the islands that make a record load them; search-page.js goes with the key /search. */
 const PAGE_FILES = [{ file: "home.js", islands: ["Hero", "BrandLine", "HomeBrowse"] }];
 const SEARCH_KEY = "/search";
+const SCRIPTS_DIR = path.join(THEME, "assets", "js");
+const SCRIPTS_MAP = path.join(SCRIPTS_DIR, "scripts.json");
 
 const readJson = (file) => JSON.parse(fs.readFileSync(file, "utf8"));
 
@@ -77,11 +81,40 @@ function wpUrl(home, sitePath) {
   return `${home}${pathPart === "/" ? "/" : `${pathPart}/`}${rest}`;
 }
 
-function render(html, ctx) {
+/** A fragment with its tokens replaced (SPEC 3.1, SPEC 7); `record` gives %%ALT:<lang>%% its page in that language. */
+function render(html, ctx, record) {
+  const alternates = record?.head?.alternates ?? {};
   return html
     .replace(/%%URL:(.*?)%%/gu, (_, sitePath) => wpUrl(ctx.home, sitePath))
+    .replace(/%%ALT:([a-z-]+)%%/gu, (_, lang) => wpUrl(ctx.home, typeof alternates[lang] === "string" ? alternates[lang] : lang === "en" ? "/en" : "/"))
     .replaceAll("%%THEME%%", ctx.theme)
     .replaceAll("%%MEDIA%%", manifest.mediaBase);
+}
+
+/**
+ * The script files of a record, relative to assets/js, as inc/enqueue.php lists them (afoideli_script_files): the map's
+ * core files, the files of each island the record holds, in the map's order, and those of its key; each once, and only
+ * files that exist. The map is read on every request, so a change to it shows without a restart.
+ */
+function scriptFiles(record) {
+  let map = null;
+  try {
+    map = readJson(SCRIPTS_MAP);
+  } catch {
+    map = null;
+  }
+  const islands = Object.keys(record.islands ?? {});
+  const list = (value) => (Array.isArray(value) ? value.filter((file) => typeof file === "string") : []);
+  let files;
+  if (map === null || typeof map !== "object") {
+    files = [...genScripts.map((name) => `gen/${name}`), "core.js", ...PAGE_FILES.filter(({ islands: names }) => names.some((name) => islands.includes(name))).map(({ file }) => file)];
+    if (record.key === SEARCH_KEY) files.push("search-page.js");
+  } else {
+    files = list(map.core);
+    for (const [name, own] of Object.entries(map.islands ?? {})) if (islands.includes(name)) files.push(...list(own));
+    files.push(...list((map.keys ?? {})[record.key]));
+  }
+  return [...new Set(files)].filter((file) => file.endsWith(".js") && fs.existsSync(path.join(SCRIPTS_DIR, file)));
 }
 
 function page(record, lang, ctx) {
@@ -97,10 +130,7 @@ function page(record, lang, ctx) {
     key: record.key,
   };
   const sheets = (record.css ?? []).map((id) => manifest.css.find((sheet) => sheet.id === id)).filter(Boolean);
-  const islands = Object.keys(record.islands ?? {});
-  const own = PAGE_FILES.filter(({ islands: names }) => names.some((name) => islands.includes(name))).map(({ file }) => file);
-  if (record.key === SEARCH_KEY) own.push("search-page.js");
-  const scripts = [...genScripts.map((name) => `gen/${name}`), "core.js", ...own];
+  const scripts = scriptFiles(record);
   return [
     "<!DOCTYPE html>",
     `<html lang="${lang}" class="${escapeHtml(manifest.htmlClass)}"><head><meta charset="utf-8"/>`,
@@ -108,9 +138,9 @@ function page(record, lang, ctx) {
     `<title>${escapeHtml(record.head.title)}</title>`,
     ...sheets.map((sheet) => `<link rel="stylesheet" href="${ctx.theme}/${sheet.file}"/>`),
     "</head><body>",
-    render(fragment(record.pre), ctx),
-    render(record.main, ctx),
-    render(fragment(record.post), ctx),
+    render(fragment(record.pre), ctx, record),
+    render(record.main, ctx, record),
+    render(fragment(record.post), ctx, record),
     `<script type="application/json" id="afoideli-config">${scriptJson(config)}</script>`,
     `<script type="application/json" id="afoideli-islands">${scriptJson(record.islands ?? {})}</script>`,
     ...scripts.map((file) => `<script defer src="${ctx.theme}/assets/js/${file}?v=${config.version}"></script>`),

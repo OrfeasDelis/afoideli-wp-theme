@@ -109,7 +109,7 @@ On the Node site, a component that reacts to the visitor is a React client compo
 - `assets/fonts/`: the font files those sheets name. `manifest.fonts` lists the ones the site preloads.
 - `assets/img/`: the site's `public/` folders that pages use (`floor-bath`, `brands`, `categories`, `showrooms`).
 - `assets/media/`: `/_next/static/media/` files that pages or sheets name.
-- `assets/js/gen/`: logic compiled from the site's own TypeScript with esbuild as classic scripts that add to `window.AFD.lib`: the search matcher (`lib/search`), the saved-list store, the enquiry form's rules. Never edited by hand.
+- `assets/js/gen/`: logic compiled from the site's own TypeScript with esbuild as classic scripts that add to `window.AFD.lib`, one script per entry of `tools/export/gen-entries/`: the search matcher (`lib/search`), the saved-list store, the enquiry form's rules, and each page family's rules and models (section 8.1). Never edited by hand.
 
 ## 6. The theme at run time
 
@@ -153,12 +153,31 @@ Data for the scripts, printed before `wp_footer()`:
 
 - Classic scripts, `defer`, no framework, no dependencies, ES2020. One global, `window.AFD`.
 - `AFD.config` (the config block), `AFD.url(sitePath)`, `AFD.media(src)` (a record's `/media/…` or a `public/` path to its address), `AFD.t('ns.key', vars)` (the site's words, with its plural rule; it reads the words `AFD.messages()` loaded, and a message whose tag `vars` draws with a function gives a DocumentFragment), `AFD.island(el)` and `AFD.islands(name)` (a page island's props, from the islands block; shell islands' props come from `AFD.shell()`), `AFD.shell()` and `AFD.messages()` (promises of the JSON files, fetched once, versioned by `config.version`).
-- `core.js` also gives the page families what the frame is built from: `AFD.ui` (the Escape stack, focus moves and the Tab trap, the page lock, a drawer over its markup, a roving radio group, the toast, the search field) and `AFD.saved` (the saved list's store; `AFD.saved.toggle(button, props)` makes a button a save toggle of `SaveToggle`'s props).
+- `core.js` also gives the page families what the frame is built from: `AFD.ui` (the Escape stack, focus moves and the Tab trap, the page lock, a drawer over its markup, a roving radio group, a disclosure, the toast, the search field) and `AFD.saved` (the saved list's store; `AFD.saved.toggle(button, props)` makes a button a save toggle of `SaveToggle`'s props).
 - A script changes nothing a visitor sees until they act, but where the Node site itself changes the page once it runs, and as it does: the saved list read from storage (the header's count, saved toggles), the results of `/search?q=`, the line of brands' button left out under reduced motion, a picture that fails showing its alt text. With scripts off, every page still reads and every link works.
 - Behaviour, markup, classes, ARIA attributes, focus handling and wording are the Node site's. Where React builds markup only when something opens (the menu panel, search results), the script builds the same markup.
 - `core.js` loads on every page (frame: header, menu, search, saved list, toast, breadcrumb). Page families load their own file only where a record has the islands for it: `home.js` with `Hero`, `BrandLine` or `HomeBrowse`; `search-page.js`, which has no island, on the key `/search`. Order: `assets/js/gen/*.js`, `core.js`, then the page's files.
 - Which files load is data: `assets/js/scripts.json`, written with the scripts (or else a `scripts` member of the manifest, in the same shape): `{ "core": ["gen/search.js", …, "core.js"], "islands": { "<Name>": ["<file>.js"] }, "keys": { "<key>": ["<file>.js"] } }`, paths relative to `assets/js/`. The theme loads `core` on every page of the theme (pack pages and WordPress's own), then the files of each island the record holds and of its key, each once, in the listed order, deferred; a listed file that does not exist is skipped. Without a map: `gen/*.js` in name order, then `core.js`.
 - `search-page.js` draws each result's card from `data/search-cards-<lang>.json`: `{ format: 1, version, lang, cards: { "<entry href>": { kind: "brand"|"collection"|"product", html, item? } } }`, `html` the card as the results page draws it, in pack form, `item` its save toggle's. A result without a card there is drawn as the Node site draws a match no listing draws.
+
+### 8.1 Page families
+
+Each family of pages has one hand-written file, and one entry of `tools/export/gen-entries/` for the logic it takes from the site's own TypeScript (rules, models, selections: compiled, never rewritten by hand). `scripts.json` names them all; a file that does not exist yet is skipped.
+
+| File | `AFD.lib` entry | Loads with | The Node site's components |
+| --- | --- | --- | --- |
+| `parts.js` | `parts` | before every family file below that draws them | Pieces several families share, as `AFD.parts`: swatch groups (`components/ui/Swatch`: SwatchGroup, Swatch, NameOption, OptionGroup, the option note) and the gallery (`components/ui/Gallery`) |
+| `sheet.js` | `sheet` | FinishLinkProvider, SheetStage, SheetOptions, SheetAxes | The product sheet (`components/templates/product`): the one selection its stage and finish groups share (`components/site/FinishLink`), the stage and its gallery, the finishes, the articles sold separately, the axes |
+| `listing.js` | `listing` | FilterBar | The listings (`components/ui/FilterBar`): facets, the filter sheet, sort, counts, the empty state, grouped grids and their «Εμφάνιση όλων» |
+| `collection.js` | `collection` | SectionNav, TileTabs, TileColours | The collection pages (`components/templates/collection`, `components/templates/detail`): section links, tile tabs and colours, photo and chart rows, the technical table's disclosure, the fittings pages' finish lists |
+| `configurator.js` | `configurator` | ItacaConfigurator, OctoXConfigurator | The two configurators (`components/pages/configurator`) |
+| `enquiry-form.js` | `enquiry` | LiveEnquiryForm | The enquiry form (`components/ui/EnquiryForm`): its checks, what an enquiry action attaches, the saved list on Contact, sending and its result |
+| `pictures.js` | `pictures` | every page (`core`) | What a contained picture and a swatch chip's picture mark on their frame once loaded (`components/ui/Media/ContainedImage`, `components/ui/Swatch/ChipImage`) |
+
+- A family file owns its components and touches no other family's markup. What two families need is in `core.js` (`AFD.ui`: behaviour, as `components/ui/behaviour` is on the Node site; `AFD.ui.disclosure(button, panel?, { onChange })` is useDisclosure) or in `parts.js` (`AFD.parts`: components).
+- A file reaches another family's file only through `AFD`, and only when a visitor acts, so the order the files load in never matters beyond `core.js` first and `parts.js` before the files that draw its pieces. An enquiry action (a link to `#enquiry` that also sets the request type and what is attached: the Node site's `prefillEnquiry`) calls `AFD.enquiry.prefill(request)`, which `enquiry-form.js` gives; without that file on the page nothing happens, as on the Node site without a form. A save button whose item changes with a choice is given its new props with `AFD.saved.toggle(button, props)`.
+- State is carried as the Node site carries it: `hidden`, `aria-*`, the classes and `data-*` its stylesheet reads, the address where the site keeps a choice in it. A family file keeps nothing in storage the Node site does not keep.
+- Each family has its specs in `tools/parity/behaviour/`: `<family>.spec.mjs` (interactions, proved on the oracle, then run on the theme) and `compare-<family>.spec.mjs` (what the script draws against what React draws, as trees).
 
 ## 9. Checks
 

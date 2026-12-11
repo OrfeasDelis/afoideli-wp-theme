@@ -13,6 +13,7 @@ Builds the site (`afoideli-web` at the commit of `site.lock.json`), crawls every
 | `npm run site:build` | `next build` in both copies with `MEDIA_BASE_URL` = the lock's `mediaBase`; skipped when a copy's sources are unchanged since its last good build (`--force`, `--only=site\|oracle`) | |
 | `npm run crawl` | Serves `.work/site` on port 3201, crawls, stops it; processes every page into the crawl store (`--seeds=<json>` for a fixed list, `--process-only` to re-process the raw store without a server) | built site |
 | `npm run assets` | `theme/afoideli/assets/*` and `.work/assets.json` | crawl store |
+| `npm run gen` | Only `theme/afoideli/assets/js/gen/*` (`npm run gen -- sheet listing` for those entries alone), for work on a page family's scripts; adds what it writes to `.work/assets.json` | the oracle copy |
 | `npm run pack` | `theme/afoideli/data/*` and `.work/pack-report.json`; fast, no server | crawl store, assets |
 | `npm run export` | All of the above in order, with timings in `.work/export-timings.json`; `npm run export -- --sample` crawls only `sample-keys.json` in both languages | |
 | `npm run export:verify` | `verify.mjs` and `verify-pack.php` (below) | pack, oracle build |
@@ -205,6 +206,10 @@ that list does not name (unless the file already holds exactly what it would wri
 and removes only files of its previous list that it no longer makes.
 
 ### `assets/js/gen/` (window.AFD.lib)
+
+One script per entry of `tools/export/gen-entries/` (`export default { name, file, doc, source }`: the member of
+`window.AFD.lib`, the script's file name, a line of what it holds, and the entry module, which re-exports from the
+site's own files by their import paths). A page family adds its own entry file and edits no other.
 
 Classic scripts (IIFE, ES2020), compiled by esbuild from the unmodified copy, each setting one frozen object on
 `window.AFD.lib` (creating `window.AFD` and `.lib` only when absent). `MEDIA_BASE_URL` is the lock's `mediaBase`, as the

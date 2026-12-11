@@ -13,6 +13,7 @@
     "site:build": "node tools/export/build.mjs",
     "crawl": "node tools/export/crawl.mjs",
     "assets": "node tools/export/assets.mjs",
+    "gen": "node tools/export/gen.mjs",
     "pack": "node tools/export/pack.mjs",
     "export": "node tools/export/export.mjs",
     "export:verify": "node tools/export/verify.mjs",

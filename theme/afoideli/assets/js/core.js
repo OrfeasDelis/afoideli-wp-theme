@@ -669,6 +669,40 @@
     };
   }
 
+  /**
+   * A disclosure (useDisclosure) over markup the page holds: a button with aria-expanded and aria-controls, and the
+   * panel it names, which carries `hidden`. A click on the button opens and closes it; `onChange(open)` follows each
+   * change. `panel` may be left out: it is then the element aria-controls names.
+   */
+  function disclosure(button, panel, options = {}) {
+    const target = panel || d.getElementById(button.getAttribute("aria-controls") || "");
+    let open = button.getAttribute("aria-expanded") === "true";
+    const listeners = new Set(options.onChange ? [options.onChange] : []);
+    function setOpen(next) {
+      const value = next === true;
+      if (value === open) return;
+      open = value;
+      setFlag(button, "aria-expanded", open);
+      if (target !== null) target.hidden = !open;
+      for (const listener of listeners) listener(open);
+    }
+    const toggle = () => setOpen(!open);
+    button.addEventListener("click", toggle);
+    return {
+      button,
+      panel: target,
+      get open() {
+        return open;
+      },
+      setOpen,
+      toggle,
+      subscribe(listener) {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+    };
+  }
+
   // ------------------------------------------------------------------------------------------------------------------
   // The toast (behaviour/toast.ts, components/ui/Toast): one message for 2.6 s in the page's one region.
 
@@ -1269,8 +1303,12 @@
     plus,
     go,
     withGo,
+    setFlag,
+    setAttr,
+    setLeadingText,
     escapeLayer,
     isRendered,
+    canFocus,
     tabbables,
     focusInside,
     trapTab,
@@ -1278,6 +1316,7 @@
     lockScroll,
     drawer,
     radioGroup,
+    disclosure,
     toast,
     withWords,
     searchPicks,

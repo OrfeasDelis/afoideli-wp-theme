@@ -14,12 +14,16 @@ const DATA = path.join(ROOT, "theme", "afoideli", "data");
 const LOCK = JSON.parse(fs.readFileSync(path.join(ROOT, "site.lock.json"), "utf8"));
 
 /**
- * The picture store: unreachable from the test machine, so its pictures are answered with one opaque black pixel. Black,
- * so that the contained pictures' pixel tests (ContainedImage: data-light, data-cutout, data-ground) find nothing to mark
- * on either target (the theme's scripts do not run them, see the report).
+ * The picture store: unreachable from the test machine, so its pictures are answered with one small opaque picture: 2 × 2
+ * pixels of two dark tones, black and rgb(40, 40, 40), crosswise. It is chosen so that no pixel test marks anything on
+ * either target: the Node site runs them in its components, the theme in pictures.js, which reads each picture again in
+ * CORS mode. Dark, so that its corners are no white or transparent ground (ContainedImage: data-light, data-cutout,
+ * data-ground; ChipImage: data-ground, data-cutout); two tones at the corners, so that it stands on no plain ground for
+ * the trim test (TrimProbe: data-trim, data-contain), which takes a picture of one colour for a ground with nothing on it
+ * and marks it data-trim. The theme-side stub answers as the store does, with Access-Control-Allow-Origin.
  */
 export const MEDIA_BASE = LOCK.mediaBase;
-const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYGAAAAAEAAH2FzhVAAAAAElFTkSuQmCC", "base64");
+const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEklEQVR42mNgYGDQ0NAAYwYGAAaeAPH+/QhtAAAAAElFTkSuQmCC", "base64");
 
 /** The site's words in a language (the pack's copy of messages/<lang>.json, as is). */
 const wordsCache = new Map();
@@ -94,7 +98,10 @@ export class Site {
         return route.continue();
       });
     } else {
-      await context.route(`${media}/**`, (route) => route.fulfill({ status: 200, contentType: "image/png", body: PNG }));
+      // The store lets any origin read its pictures (pictures.js reads them in CORS mode): it says so in every answer.
+      await context.route(`${media}/**`, (route) =>
+        route.fulfill({ status: 200, contentType: "image/png", headers: { "access-control-allow-origin": "*" }, body: PNG }),
+      );
     }
   }
 

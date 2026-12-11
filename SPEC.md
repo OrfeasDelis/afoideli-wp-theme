@@ -52,6 +52,7 @@ dist/                     built zips, ignored
 | `shell-el.json`, `shell-en.json` | Data of frame components that is the same on every page (menu, search settings…): `{ "<IslandName>": <props> }` |
 | `messages-el.json`, `messages-en.json` | The site's interface words (`messages/*.json`) |
 | `search-el.json`, `search-en.json` | The site's search lists, as `/search/index/<version>` answers them |
+| `search-cards-el.json`, `search-cards-en.json` | The card the results page (`/search?q=`) draws for each search-list entry: `{ format: 1, version, lang, cards: { "<entry href>": { kind, html, item? } } }`, `html` in pack form, `item` its save toggle's props (site forms) |
 | `redirects.json` | `[{from, to}]` site paths: `content/site/redirects.json` plus every internal redirect the crawl met |
 
 A record in a `.pack` is the raw DEFLATE (`zlib.deflateRawSync`, PHP `gzinflate`) of UTF-8 JSON; in `frags.pack` that JSON is the fragment's HTML as one string. Offsets and lengths are bytes.

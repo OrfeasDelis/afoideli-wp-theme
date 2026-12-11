@@ -91,3 +91,11 @@ export async function compileGen() {
   fs.rmSync(workDir, { recursive: true, force: true });
   return results;
 }
+
+/** The site's search matcher (search.js), compiled and loaded in this process: what the theme ships, run in Node. */
+export async function searchLib() {
+  const entry = (await compileGen()).find((g) => g.name === "search");
+  const sandbox = {};
+  new Function("window", "fetch", entry.code)(sandbox, () => Promise.reject(new Error("no fetch")));
+  return sandbox.AFD.lib.search;
+}

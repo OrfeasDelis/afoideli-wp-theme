@@ -1,0 +1,5 @@
+{
+  "about": "Queries verify.mjs asks the oracle's results page for, to check data/search-cards-<lang>.json. The first fifteen of each language are the scripts' behaviour checks' own (tools/parity/behaviour/compare-search-page.spec.mjs); the last two of each find every entry of the search list between them.",
+  "el": ["kron", "Kronos", "νιπτήρας", "νιπτηρας", "ΝΙΠΤΗΡΑΣ", "βρυσες", "24028436", "ζοχ564", "5x30", "έπιπλο μπάνιου", "koyzina", "Sant'Agostino", "zqxjw", "k", "  kron  ", "florim", "zucchetti", "μπαταρία", "πλακάκια", "octo", "itaca", "poetica", "nostromo", "fima", "παρκέ", "καθρέπτης", "sauna", "testadura", "terrazzo", "α", "a"],
+  "en": ["kron", "Kronos", "basin", "washbasin", "tiles", "sauna", "wall tiles", "24028436", "ζοχ564", "ΖΟΧ564", "5x30", "νιπτηρας", "Sant'Agostino", "zqxjw", "k", "florim", "zucchetti", "tap", "octo", "itaca", "poetica", "nostromo", "fima", "slide", "parquet", "mirror", "radiator", "testadura", "terrazzo", "i", "ο"]
+}

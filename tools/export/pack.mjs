@@ -133,6 +133,12 @@ for (const lang of LANGS) {
   fs.copyFileSync(path.join(SITE, "messages", `${lang}.json`), path.join(DATA, `messages-${lang}.json`));
   const search = readJson(path.join(CRAWL, "raw", `search-${lang}.json`));
   fs.writeFileSync(path.join(DATA, `search-${lang}.json`), search.body);
+  // The results page's card of each search entry, for search-page.js (SPEC 3): html in pack form, item in site forms.
+  const cardsFile = path.join(CRAWL, `search-cards-${lang}.json`);
+  if (!fs.existsSync(cardsFile)) fail(`no ${path.relative(CRAWL, cardsFile)} in the crawl store (npm run crawl)`);
+  const { cards, coverage } = readJson(cardsFile);
+  writeJson(path.join(DATA, `search-cards-${lang}.json`), { format: 1, version: LOCK.commit.slice(0, 8), lang, cards }, false);
+  report.cards = { ...(report.cards ?? {}), [lang]: { entries: coverage.entries, withCard: coverage.withCard, missing: coverage.missing } };
   report.langs[lang] = { records: pack.index.length, pages: records.length, distinctPre: preIds.size, distinctPost: postIds.size, shellPages: shellSeen, islandBytes };
   if (Object.keys(differs).length) report.shellDiffers[lang] = differs;
 }

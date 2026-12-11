@@ -13,6 +13,8 @@ import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
 import { CRAWL, fail, keyFile, LANGS, LOCK, log, PORTS, readJson, sitePathOf, SITE, splitPath, writeJson } from "./lib/common.mjs";
+import { cardItem, coveringQueries, cutCards, pairCards, stripMarkers } from "./lib/cards.mjs";
+import { searchLib } from "./lib/gen.mjs";
 import { processPage } from "./lib/page.mjs";
 import { startServer } from "./lib/server.mjs";
 
@@ -199,6 +201,29 @@ async function crawl() {
       fs.mkdirSync(RAW, { recursive: true });
       fs.writeFileSync(path.join(RAW, `search-${lang}.json`), JSON.stringify({ address: index, headers: res.headers, body: res.body }));
     }
+
+    // The results page (/search?q=) for queries that together find every entry of the search list: the cards
+    // search-page.js draws (data/search-cards-<lang>.json) are cut from them when the store is processed.
+    const lib = await searchLib();
+    for (const lang of LANGS) {
+      const document = lib.parseSearchDocument(JSON.parse(JSON.parse(fs.readFileSync(path.join(RAW, `search-${lang}.json`), "utf8")).body));
+      if (document === null) fail(`the ${lang} search list is not one`);
+      const queries = coveringQueries(lib, lib.prepareSearch(document), document.entries);
+      const answers = [];
+      for (let i = 0; i < queries.length; i += CONCURRENCY) {
+        answers.push(
+          ...(await Promise.all(
+            queries.slice(i, i + CONCURRENCY).map(async (query) => {
+              const res = await fetchPage(origin, `${sitePathOf(lang, "/search")}?q=${encodeURIComponent(query)}`);
+              if (res.status !== 200) fail(`/search?q=${query} (${lang}) answered ${res.status}`);
+              return { query, status: res.status, html: res.body };
+            }),
+          )),
+        );
+      }
+      fs.writeFileSync(path.join(RAW, `search-pages-${lang}.json.gz`), zlib.gzipSync(JSON.stringify(answers), { level: 4 }));
+      log(`${lang}: ${queries.length} results pages for the search's cards`);
+    }
   } finally {
     await server.stop();
   }
@@ -208,8 +233,33 @@ async function crawl() {
   log(`crawled ${pages} pages, ${redirects.length} redirects, ${missing.length} not found, ${others.length} other answers, in ${seconds.toFixed(0)} s`);
 }
 
+/**
+ * The results pages' cards, by entry address: { cards: { href: { kind, html, item? } }, coverage }. A card is the first
+ * one met for its entry; `html` in pack form without island markers, `item` its save toggle's props.
+ */
+async function searchCards(lang, lib) {
+  const raw = path.join(RAW, `search-pages-${lang}.json.gz`);
+  const document = lib.parseSearchDocument(JSON.parse(JSON.parse(fs.readFileSync(path.join(RAW, `search-${lang}.json`), "utf8")).body));
+  const prepared = lib.prepareSearch(document);
+  const cards = {};
+  const problems = [];
+  const answers = fs.existsSync(raw) ? JSON.parse(zlib.gunzipSync(fs.readFileSync(raw)).toString("utf8")) : [];
+  for (const { query, html } of answers) {
+    const { main } = processPage(html, { mediaBase: LOCK.mediaBase });
+    const paired = pairCards(lib, prepared, query, cutCards(main));
+    problems.push(...paired.problems);
+    for (const { entry, kind, html: card } of paired.pairs) {
+      if (cards[entry.href] !== undefined) continue;
+      const item = kind === "brand" ? null : cardItem(card);
+      cards[entry.href] = item === null ? { kind, html: stripMarkers(card) } : { kind, html: stripMarkers(card), item };
+    }
+  }
+  const missing = document.entries.filter((e) => cards[e.href] === undefined).map((e) => ({ href: e.href, kind: e.kind, name: e.name }));
+  return { cards, coverage: { queries: answers.length, entries: document.entries.length, withCard: document.entries.length - missing.length, missing, problems } };
+}
+
 /** Processes every raw page into the crawl store, and writes the islands report. */
-function processAll() {
+async function processAll() {
   const started = Date.now();
   fs.rmSync(PAGES, { recursive: true, force: true });
   const islands = new Map(); // name -> { pages, instances, propsBytes, maxPropsBytes, perLang }
@@ -268,12 +318,23 @@ function processAll() {
       }
     }
   }
+  // The search's cards.
+  const lib = await searchLib();
+  const cardCoverage = {};
+  for (const lang of LANGS) {
+    if (!fs.existsSync(path.join(RAW, `search-${lang}.json`))) continue;
+    const { cards, coverage } = await searchCards(lang, lib);
+    writeJson(path.join(CRAWL, `search-cards-${lang}.json`), { cards, coverage }, false);
+    cardCoverage[lang] = { queries: coverage.queries, entries: coverage.entries, withCard: coverage.withCard, missing: coverage.missing.length, problems: coverage.problems.length };
+    for (const p of coverage.problems) problems.push({ path: sitePathOf(lang, "/search"), problem: `cards: ${p}` });
+    log(`${lang}: cards for ${coverage.withCard} of ${coverage.entries} search entries from ${coverage.queries} results pages${coverage.missing.length ? `; none for ${coverage.missing.slice(0, 5).map((m) => m.href).join(", ")}` : ""}`);
+  }
   const report = [...islands.values()].sort((a, b) => b.propsBytes - a.propsBytes);
   writeJson(path.join(CRAWL, "islands-report.json"), { pages: counts, islands: report });
-  writeJson(path.join(CRAWL, "process-report.json"), { counts, htmlClasses: [...htmlClasses], problems });
+  writeJson(path.join(CRAWL, "process-report.json"), { counts, htmlClasses: [...htmlClasses], cards: cardCoverage, problems });
   log(`processed ${Object.entries(counts).map(([l, n]) => `${n} ${l}`).join(", ")} pages in ${((Date.now() - started) / 1000).toFixed(1)} s; ${islands.size} island names; ${problems.length} problems`);
   if (problems.length) for (const p of problems.slice(0, 20)) log(`  ${p.path}: ${p.problem}`);
 }
 
 if (!processOnly) await crawl();
-processAll();
+await processAll();

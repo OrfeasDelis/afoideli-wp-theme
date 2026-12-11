@@ -53,8 +53,10 @@
     const escape = (text) => text.replace(/&/gu, "&amp;").replace(/"/gu, "&quot;");
     const html = String(markup)
       .replace(/%%URL:(.*?)%%/gu, (_, sitePath) => escape(AFD.url(sitePath)))
-      .replaceAll("%%THEME%%", escape(String(AFD.config.theme || "").replace(/\/+$/u, "")))
-      .replaceAll("%%MEDIA%%", escape(String(AFD.config.media || "").replace(/\/+$/u, "")));
+      .split("%%THEME%%")
+      .join(escape(String(AFD.config.theme || "").replace(/\/+$/u, "")))
+      .split("%%MEDIA%%")
+      .join(escape(String(AFD.config.media || "").replace(/\/+$/u, "")));
     const parsed = new DOMParser().parseFromString(`<!DOCTYPE html><body>${html}`, "text/html");
     const element = parsed.body.firstElementChild;
     return element === null ? null : d.adoptNode(element);

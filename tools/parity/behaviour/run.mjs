@@ -123,6 +123,14 @@ const extra = process.argv.slice(2);
 let oracle = null;
 let dev = null;
 let code = 1;
+// Interrupted: the servers this run started are stopped, by their PIDs, before it ends.
+for (const signal of ["SIGINT", "SIGTERM"]) {
+  process.once(signal, async () => {
+    if (dev !== null) await dev.stop();
+    if (oracle !== null) await oracle.stop();
+    process.exit(130);
+  });
+}
 try {
   if (!fs.existsSync(path.join(ORACLE_DIR, ".next", "BUILD_ID"))) {
     log("no oracle build: preparing and building .work/oracle");

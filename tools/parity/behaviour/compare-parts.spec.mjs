@@ -9,7 +9,8 @@
 // - The gallery drawn from its props and holding its own choice (Gallery without `current`), against the Node site's
 //   component gallery (/ds-preview/gallery), which draws the same five pictures and rows as the Highline product: at
 //   first, after a thumbnail, ←, → from the gallery a click on the stage focused, previous and next; both languages.
-// - A colours band's group driven through the API on the theme (as collection.js will), after clicks and arrows.
+// - A colours band's group driven through the API on the theme (as collection.js will), after clicks and arrows; and
+//   given another surface's slabs with update(), the choice moving off a colour the surface marks unavailable.
 // - The technical table's disclosure opened and closed again, on product and collection pages.
 import { both, expect, test } from "./fixtures.mjs";
 import { differences, snapshot } from "./tree.mjs";
@@ -204,6 +205,72 @@ test("a colours band's group driven through the API, after clicks, the arrows, H
   });
   for (const state of Object.keys(shots.oracle)) expectSame({ oracle: shots.oracle[state], dev: shots.dev[state] }, state);
 });
+
+/**
+ * Runs in a theme page: the colours band's slab group driven through the API as TileColours holds it (its choice is the
+ * band's: `value`, `onValueChange`), and the surfaces' radios given TileColours's rule: the slabs of the surface chosen,
+ * and a colour that surface marks unavailable moved to the first it offers (`update`). collection.js's work, played here.
+ */
+function holdColoursBand() {
+  const { AFD } = window;
+  const band = document.querySelector('[data-afd="TileColours"]');
+  const { explorer, slabs, legend } = AFD.island(band);
+  const options = slabs[explorer.surfaces[0].id] ?? [];
+  let colour = AFD.lib.parts.firstChoice(options) ?? explorer.colours[0]?.id ?? "";
+  let handle = null;
+  handle = AFD.parts.swatchGroup(band.querySelector(".fb-tile-slabs fieldset.ad-optiongroup"), {
+    legend,
+    options,
+    size: "lg",
+    max: Math.max(options.length, 1),
+    value: colour,
+    imageSizes: "slabs",
+    onValueChange(value) {
+      colour = value;
+      handle.update({ value });
+    },
+  });
+  const surfaces = Array.from(band.querySelectorAll('.fb-tile-colours__detail fieldset.ad-optiongroup [role="radio"]'));
+  surfaces.forEach((radio, index) =>
+    radio.addEventListener("click", () => {
+      const next = slabs[explorer.surfaces[index].id] ?? [];
+      if (next.find((option) => option.value === colour)?.status === "unavailable") colour = AFD.lib.parts.firstChoice(next) ?? colour;
+      handle.update({ options: next, max: Math.max(next.length, 1), value: colour });
+    }),
+  );
+  return surfaces.length;
+}
+
+for (const [lang, prefix] of LANGS) {
+  test(`${lang}: a colours band's group given another surface's slabs (update), as React swaps them`, async ({ browser, oracleOrigin, devOrigin }) => {
+    const css = ".fb-tile-slabs fieldset.ad-optiongroup";
+    const shots = await both(browser, { oracleOrigin, devOrigin }, async (page, site) => {
+      await site.open(page, `${prefix}/collections/florim-atmospheres`);
+      if (!site.isOracle) {
+        await page.evaluate(() => window.AFD.messages());
+        expect(await page.evaluate(holdColoursBand)).toBe(5);
+      }
+      const slab = (index) => page.locator(`${css} [role="radio"]`).nth(index);
+      const surface = (index) => page.locator('.fb-tile-colours__detail fieldset.ad-optiongroup [role="radio"]').nth(index);
+      const states = {};
+      await slab(3).click();
+      states.colour = await snapshot(page, [css]);
+      // Matte - R10 marks the fourth colour unavailable: the choice moves to the first it offers.
+      await surface(3).click();
+      states.surfaceMovesChoice = await snapshot(page, [css]);
+      await surface(2).click();
+      states.surfaceAllAvailable = await snapshot(page, [css]);
+      await slab(6).click();
+      await surface(0).click();
+      states.backToFirst = await snapshot(page, [css]);
+      await slab(0).focus();
+      await page.keyboard.press("ArrowRight");
+      states.arrow = await snapshot(page, [css]);
+      return states;
+    });
+    for (const state of Object.keys(shots.oracle)) expectSame({ oracle: shots.oracle[state], dev: shots.dev[state] }, state);
+  });
+}
 
 for (const sitePath of ["/products/fantini-nostromo-24028436", "/en/products/fantini-nostromo-24028436", "/collections/florim-araldica", "/en/collections/kronos-rocks"]) {
   test(`${sitePath}: the technical table's disclosure opened, and closed again`, async ({ browser, oracleOrigin, devOrigin }) => {

@@ -166,10 +166,10 @@ Each family of pages has one hand-written file, and one entry of `tools/export/g
 
 | File | `AFD.lib` entry | Loads with | The Node site's components |
 | --- | --- | --- | --- |
-| `parts.js` | `parts` | before every family file below that draws them | Pieces several families share, as `AFD.parts`: swatch groups (`components/ui/Swatch`: SwatchGroup, Swatch, NameOption, OptionGroup, the option note) and the gallery (`components/ui/Gallery`) |
+| `parts.js` | `parts` | before every family file below that draws them | Pieces several families share, as `AFD.parts` (8.2): swatch groups (`components/ui/Swatch`: SwatchGroup, Swatch, NameOption, OptionGroup, the option note) and the gallery (`components/ui/Gallery`); it wires the technical table's disclosure (TechDisclosure) and the collection head's gallery (HeadGallery) wherever the page holds them |
 | `sheet.js` | `sheet` | FinishLinkProvider, SheetStage, SheetOptions, SheetAxes | The product sheet (`components/templates/product`): the one selection its stage and finish groups share (`components/site/FinishLink`), the stage and its gallery, the finishes, the articles sold separately, the axes |
 | `listing.js` | `listing` | FilterBar | The listings (`components/ui/FilterBar`): facets, the filter sheet, sort, counts, the empty state, grouped grids and their «Εμφάνιση όλων» |
-| `collection.js` | `collection` | SectionNav, TileTabs, TileColours | The collection pages (`components/templates/collection`, `components/templates/detail`): section links, tile tabs and colours, photo and chart rows, the technical table's disclosure, the fittings pages' finish lists |
+| `collection.js` | `collection` | SectionNav, TileTabs, TileColours | The collection pages (`components/templates/collection`, `components/templates/detail`): section links, tile tabs and colours, photo and chart rows, the fittings pages' finish lists |
 | `configurator.js` | `configurator` | ItacaConfigurator, OctoXConfigurator | The two configurators (`components/pages/configurator`) |
 | `enquiry-form.js` | `enquiry` | LiveEnquiryForm | The enquiry form (`components/ui/EnquiryForm`): its checks, what an enquiry action attaches, the saved list on Contact, sending and its result |
 | `pictures.js` | `pictures` | every page (`core`) | What a contained picture and a swatch chip's picture mark on their frame once loaded (`components/ui/Media/ContainedImage`, `components/ui/Swatch/ChipImage`) |

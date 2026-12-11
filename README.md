@@ -11,7 +11,28 @@ Nothing is written to WordPress's database, so switching back to another theme r
 - **[`SPEC.md`](SPEC.md)** is the contract: the pack's format, what the theme does at run time, what the scripts may rely on.
 - `theme/afoideli/` is the theme. `tools/export/` builds the pack. `tools/wp/` runs a local WordPress for tests. `tools/parity/` compares WordPress with the Node site.
 
-Status: first build in progress (December 2026). How to build the zip and how to install it are added here as each part lands.
+## Status (11 December 2026)
+
+| Part | State |
+| --- | --- |
+| Every page in both languages, served by WordPress | Done: 1,280 pages per language from `afoideli-web` at `241fcdc`, each compared with the Node site (0 differences) and with what WordPress serves (0 differences) |
+| WordPress's own pages and posts in the site's frame, Not found, redirects | Done |
+| Behaviour of the frame (menu, search, saved list, Home's opener) | In progress |
+| Behaviour of the pages (filters, option pickers, galleries, configurators) | Not started |
+| The enquiry form sending mail | Not started; the form says so |
+| With the live site's plugins (WPML, Yoast, WP Rocket, WooCommerce, Elementor) | Not tested: needs a copy of the live site |
+
+The pack is built at the site's **review** stage, as the Vercel test site shows it, so the theme asks search engines not to index its pages.
+
+## Preview it in Local
+
+1. In [Local](https://localwp.com), create a site (the "Preferred" environment is fine) and open its **WP Admin**.
+2. **Appearance → Themes → Add Theme → Upload Theme**, choose `afoideli.zip` (about 25 MB), **Install Now**, then **Activate**.
+3. Open the site. `/` is the Greek Home, `/en/` the English one. Nothing else has to be set: no pages to create, no permalinks to save.
+
+To update, upload a newer zip the same way and choose **Replace active with uploaded**. To leave, activate any other theme: nothing of this one stays in the database.
+
+The pictures come from the picture store named in `site.lock.json`, so the computer needs the internet to show them.
 
 ## The zip
 

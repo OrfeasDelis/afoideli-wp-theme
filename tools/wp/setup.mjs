@@ -10,7 +10,7 @@
 import { randomBytes } from "node:crypto";
 import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { BENCH_LOG, DEBUG_LOG, PASSWORD_FILE, ROOT, SOURCES, THEME, WORK, layout, php, stopServer, writeState } from "./lib.mjs";
+import { BENCH_LOG, DEBUG_LOG, MAIL_DIR, PASSWORD_FILE, ROOT, SOURCES, THEME, WORK, layout, php, stopServer, writeState } from "./lib.mjs";
 
 const option = (name, fallback) => {
   const found = process.argv.find((arg) => arg.startsWith(`--${name}=`));
@@ -28,6 +28,7 @@ const site = layout(subPath);
 for (const old of [join(WORK, "wp"), join(WORK, "wp-root"), site.dbDir]) rmSync(old, { recursive: true, force: true });
 rmSync(DEBUG_LOG, { force: true });
 rmSync(BENCH_LOG, { force: true });
+rmSync(MAIL_DIR, { recursive: true, force: true });
 mkdirSync(site.wpDir, { recursive: true });
 mkdirSync(site.dbDir, { recursive: true });
 
@@ -49,6 +50,11 @@ writeFileSync(join(site.wpDir, "wp-content/db.php"), dropIn);
 // Test harness only: peak memory and time of requests that ask for it (tools/wp/mu-bench.php).
 mkdirSync(join(site.wpDir, "wp-content/mu-plugins"), { recursive: true });
 copyFileSync(join(ROOT, "tools/wp/mu-bench.php"), join(site.wpDir, "wp-content/mu-plugins/afoideli-bench.php"));
+// Test harness only: wp_mail() writes each message to .work/wp-mail instead of sending it (tools/wp/mu-mail.php), and
+// the enquiry's limits read the client address from X-Forwarded-For.
+copyFileSync(join(ROOT, "tools/wp/mu-mail.php"), join(site.wpDir, "wp-content/mu-plugins/afoideli-mail.php"));
+mkdirSync(join(site.wpDir, "wp-content/mu-plugins/afoideli-mail"), { recursive: true });
+copyFileSync(join(ROOT, "tools/wp/afd-test-mailer.php"), join(site.wpDir, "wp-content/mu-plugins/afoideli-mail/class-afd-test-mailer.php"));
 
 // wp-config.php: fixed salts (a disposable site), debug log to a known file, nothing fetched from outside.
 const salt = (name) => `afoideli-test-${name}-`.padEnd(64, "x");
@@ -78,6 +84,7 @@ define( 'WP_AUTO_UPDATE_CORE', false );
 define( 'DISABLE_WP_CRON', true );
 define( 'WP_ENVIRONMENT_TYPE', 'local' );
 define( 'AFD_BENCH_LOG', ${JSON.stringify(BENCH_LOG)} );
+define( 'AFD_MAIL_DIR', ${JSON.stringify(MAIL_DIR)} );
 if ( ! defined( 'ABSPATH' ) ) {
 	define( 'ABSPATH', __DIR__ . '/' );
 }

@@ -126,14 +126,20 @@
     return true;
   }
 
-  /** After a bind, the bound markup takes the description's text and attributes where they differ (as hydration does). */
+  /**
+   * After a bind, the bound markup takes the description's text and attributes where they differ, as hydration does; a
+   * picture's address and style stay as the page has them (a failed picture already shows its alt text: core.js).
+   */
   function settle(node) {
     if (node.text !== undefined) {
       if (node.dom.data !== node.text) node.dom.data = node.text;
       return;
     }
     if (node.element !== undefined) return;
-    for (const [name, value] of node.attrs) if (node.dom.getAttribute(name) !== value) node.dom.setAttribute(name, value);
+    for (const [name, value] of node.attrs) {
+      if (node.tag === "img" && (name === "src" || name === "style")) continue;
+      if (node.dom.getAttribute(name) !== value) node.dom.setAttribute(name, value);
+    }
     for (const child of node.children) settle(child);
   }
 
@@ -266,18 +272,19 @@
    * «Αίτημα», a link to the page's enquiry form (EnquiryAction), or a plain button without one.
    */
   function downloadAction(item, enquiryHref) {
+    // Two components in React (Button with a file, EnquiryAction): a row that changes from one to the other gets a new element.
     if (item.status === "available") {
       return el(
         "a",
-        { class: "ad-btn ad-btn--secondary ad-download__action", href: fileAddress(item.url), download: true },
+        { key: "download", class: "ad-btn ad-btn--secondary ad-download__action", href: fileAddress(item.url), download: true },
         icon("download"),
         el("span", {}, words("ds.download")),
         el("span", { class: "ad-sr" }, `: ${item.label}, ${item.type} ${item.size}`),
       );
     }
     const label = [words("ds.request"), el("span", { class: "ad-sr" }, `: ${item.label}`)];
-    if (enquiryHref === undefined || enquiryHref === null) return el("button", { type: "button", class: "ad-btn ad-btn--ghost ad-download__action" }, label);
-    return el("a", { class: "ad-btn ad-btn--ghost ad-download__action", href: linkAddress(enquiryHref) }, label);
+    if (enquiryHref === undefined || enquiryHref === null) return el("button", { key: "request", type: "button", class: "ad-btn ad-btn--ghost ad-download__action" }, label);
+    return el("a", { key: "request", class: "ad-btn ad-btn--ghost ad-download__action", href: linkAddress(enquiryHref) }, label);
   }
 
   // ------------------------------------------------------------------------------------------------------------------
@@ -519,7 +526,11 @@
       }
       const props = { ...groupProps(step), onValueChange: onValueChange(step.id) };
       const driven = fieldset === null ? null : AFD.parts.swatchGroup(fieldset, props);
-      if (driven !== null) return driven;
+      if (driven !== null) {
+        // A group something else drove first keeps its handle: the step's props, its callback with them, are given anew.
+        driven.update(props);
+        return driven;
+      }
       const handle = AFD.parts.drawSwatchGroup(props);
       box.replaceChildren(handle.node);
       return handle;
@@ -534,6 +545,7 @@
       }
       entries.set(step.id, { kind: kindOf(step), box, handle: place(box, step) });
     });
+    for (const extra of boxes.slice(initial.length)) extra.remove();
 
     function draw(steps) {
       const wanted = new Set(steps.map((step) => step.id));
@@ -603,8 +615,7 @@
     if (summaryElement === null || stepsElement === null || documentsElement === null || barElement === null || save === null || ask === null || save === ask) return;
 
     // The server drew the page for an empty query: each part is bound to that state, then drawn for the address's.
-    let query = {};
-    let view = viewOf(query);
+    let view = viewOf({});
     if (view === null) return;
     let barVisible = false;
 
@@ -616,7 +627,6 @@
     function render(next) {
       const nextView = viewOf(next);
       if (nextView === null) return;
-      query = next;
       view = nextView;
       summaryPart.draw(summaryView(view.summary, save));
       steps.draw(view.steps);
@@ -632,14 +642,15 @@
     function choose(stepId, value) {
       const key = kind.keys().find((entry) => entry === stepId);
       if (key === undefined) return;
+      // The query is the address's as it stands (React's store reads it after every change of the history).
       let selection;
       try {
-        selection = kind.choose(data, query, key, value);
+        selection = kind.choose(data, readQuery(), key, value);
+        const next = lib.withQuery(w.location.search, { ...selection });
+        w.history.replaceState(w.history.state, "", `${w.location.pathname}${next}${w.location.hash}`);
       } catch {
         return;
       }
-      const next = lib.withQuery(w.location.search, { ...selection });
-      w.history.replaceState(w.history.state, "", `${w.location.pathname}${next}${w.location.hash}`);
       render(readQuery());
     }
 

@@ -27,10 +27,11 @@ Builds the site (`afoideli-web` at the commit of `site.lock.json`), crawls every
 | Redirects | 62: the 26 of `content/site/redirects.json`, and 36 the crawl met (9 kitchen compositions × `/products/` and `/kitchens/` × 2 languages, each to its collection page's `#<slug>`) |
 | Client components | 79 files, 64 exports wrapped, 44 names met on pages; kept: 6 shell names met (8 more listed, never met), 13 page names met (RangeExplorer, HeadGallery listed, never met) |
 | Marks | FrameNav, EnquirySiteProvider (on `<main>`), Shortlist, SavedCount, Toast, FooterLanguages once per page; SaveToggle 9,444; FinishLinkProvider and SheetStage 2,074 each; SheetOptions 1,740 and 6 slots (sheets without options); LiveEnquiryForm 2,484; TileTabs 304; TileColours 154; FilterBar 38; SheetAxes 6; Home's three 2 each; the configurators 2 each. No two kept islands share an element. |
-| `data/` | 13.07 MB: `pages-el.pack` 6.60 MB, `pages-en.pack` 5.62 MB, `frags.pack` 4.9 KB (6 fragments: per language 2 `pre`, 1 `post`), `search-*.json` 0.62 MB, page indexes 0.15 MB, the rest 0.07 MB |
+| `data/` | 16.33 MB: `pages-el.pack` 6.60 MB, `pages-en.pack` 5.62 MB, `frags.pack` 4.9 KB (6 fragments: per language 2 `pre`, 1 `post`), `search-cards-el.json` 1.70 MB (120 KB gzipped), `search-cards-en.json` 1.56 MB (108 KB gzipped), `search-*.json` 0.62 MB, page indexes 0.15 MB, the rest 0.07 MB |
+| Search cards | 1,248 of 1,248 entries per language, from 2 results pages each |
 | Page islands | page records 12.22 MB with page islands, 10.56 MB without (+1.66 MB, compressed) |
 | Assets | `css` 0.14 MB, `fonts` 0.15 MB, `img` 3.20 MB, `media` 10.08 MB (9.4 MB of it one PDF, the Kronos journal the demo product `/products/dave-cabinet-highline` offers for download), `js/gen` 0.06 MB |
-| Theme folder | 26.68 MB; `zip -9` 24.61 MB |
+| Theme folder | 29.95 MB; `zip -9` 24.83 MB |
 | Time | `npm run export -- --force`: 189 s on a quiet machine (prepare 2, instrument 1, both builds 34 with Turbopack's cache warm (40 and 47 s cold), crawl 136 including processing, assets 2, pack 13); 315 s while other builders' servers shared the 2 cores; `npm run export:verify` about 40 s, `--all` 2.5 to 6 min |
 
 ## Instrumentation (SPEC 4)
@@ -167,6 +168,16 @@ in WordPress the same document is `data/search-<lang>.json`.
   the frame itself uses, `islands` empty. `/__not-found`: the route above, `status: 404`, no canonical.
 - `shell-<lang>.json`: each shell name's props on the first page met; `.work/pack-report.json` lists every page whose
   props differ (none at this commit).
+- `search-cards-<lang>.json`: for `search-page.js`, the card the results page draws for every entry of the search list
+  (`{ format: 1, version, lang, cards: { "<entry href>": { kind, html, item? } } }`). The crawl asks the instrumented
+  server's `/search?q=` for queries that together find every entry (a greedy cover over single characters with the
+  site's own matcher: `α` and `a` in Greek, `i` and `ο` in English) and stores the answers raw; processing cuts each
+  `<main>` (pack form) into the brand directory's cells and the collections' and products' `<article>`s, pairs them with
+  the matcher's entries in its order (each card's own link checked against its entry's address), takes `item` from the
+  card's `SaveToggle` marker, then drops the markers. `html` is in pack form (`%%URL%%`, `%%MEDIA%%`, `%%THEME%%`:
+  `search-page.js` replaces exactly those three); `item` keeps the site's forms, as island props do (`search-page.js`
+  hands it to the saved list). The two parts the script sets by a card's place (a brand cell's «01 / 20», a collection
+  card's `loading`) are as the first results page drew them.
 - `messages-<lang>.json`: the site's `messages/<lang>.json`, as is. `search-<lang>.json`: the search list exactly as
   `/search/index/<version>` answers it. `redirects.json`: `content/site/redirects.json`, then every internal redirect the
   crawl met (targets keep `?query` and `#hash`).
@@ -261,7 +272,12 @@ A `SavedItem` is `{ id, kind: "collection"|"selection"|"model"|"programme", name
   there the oracle's language links name the missing address and the pack's are `%%ALT%%` (the theme prints the
   language's home): those 2 links per language are accepted by rule (SPEC 9) and listed in the report. Before it trusts a zero, the comparator is run on six planted
   differences (a class, a text, a removed element, an added attribute, a changed link, a swapped id) on two pages, and
-  must report all twelve.
+  must report all twelve. **The search's cards:** for the 31 queries per language of `search-queries.json` (the scripts'
+  behaviour checks' fifteen, fourteen more, and the two that find every entry), every result the oracle's
+  `/search?q=` shows must have a card in `search-cards-<lang>.json` whose `html` equals the oracle's card as a tree
+  (the brand number and a collection card's `loading`, which the script sets, aside) and whose `item` equals the save
+  toggle's item in the oracle page's client payload.
+- The enquiry form's `live.token` is empty in every `LiveEnquiryForm`'s props.
 - **b)** `verify-pack.php`: requires each index, reads every record (fseek, fread, gzinflate, json_decode) and every
   fragment, checks `key`/`lang`, the fields, that `pre`/`post` name a fragment, the special keys, and the counts against
   the manifest; `verify.mjs` also checks each file's size against the manifest.

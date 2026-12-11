@@ -15,6 +15,8 @@ import path from "node:path";
 import zlib from "node:zlib";
 import { CRAWL, DATA, EXPORT_DIR, fmtBytes, keyFile, LANGS, LOCK, log, ORACLE, PORTS, readJson, sitePathOf, splitPath, THEME, WORK, writeJson } from "./lib/common.mjs";
 import { attr, childNodesOf, isComment, isElement, isText, parseDocument } from "./lib/html.mjs";
+import { cutCards, pairCards } from "./lib/cards.mjs";
+import { searchLib } from "./lib/gen.mjs";
 import { headOf, unoptimized } from "./lib/page.mjs";
 import { startServer } from "./lib/server.mjs";
 
@@ -39,6 +41,7 @@ const inflate = (pack, [o, l]) => JSON.parse(zlib.inflateRawSync(pack.data.subar
 const record = (lang, key) => (packs[lang].index.has(key) ? inflate(packs[lang], packs[lang].index.get(key)) : null);
 const frag = (id) => inflate(frags, frags.index.get(id));
 const redirects = readJson(path.join(DATA, "redirects.json"));
+const searchCards = Object.fromEntries(LANGS.map((l) => [l, readJson(path.join(DATA, `search-cards-${l}.json`))]));
 const redirectFrom = new Set(redirects.map((r) => r.from));
 
 /**
@@ -279,6 +282,7 @@ async function checkA() {
         if (selfTests.length < 2 && ["/products/zucchetti-z94281", "/collections/zucchetti-octo-x"].includes(key)) selfTests.push({ page: sitePathOf(lang, key), mutations: selfTest(oracleHtml, rec) });
       }
     }
+    await checkCards(server.origin);
   } finally {
     await server.stop();
     await closeBrowser();
@@ -302,6 +306,92 @@ async function checkA() {
   for (const a of report.a.acceptedByRule) log(`   accepted: ${a}`);
   for (const d of report.a.details.slice(0, 10)) log(`   ${d.page}: ${d.diffs.slice(0, 3).join(" | ")}`);
   if (report.a.differences > 0) failed = true;
+}
+
+// ---------- the search's cards (data/search-cards-<lang>.json) against the oracle's results page ----------
+
+/** The save toggles' items of a page of the oracle, by address: every {"item":{…}} of the page's client payload. */
+function payloadItems(html) {
+  const parts = [];
+  for (const m of html.matchAll(/self\.__next_f\.push\(\[1,("(?:[^"\\]|\\.)*")\]\)/g)) parts.push(JSON.parse(m[1]));
+  const flight = parts.join("");
+  const items = new Map();
+  let at = 0;
+  while ((at = flight.indexOf('{"item":{"id":', at)) !== -1) {
+    let depth = 0;
+    let end = at;
+    let inString = false;
+    for (; end < flight.length; end++) {
+      const c = flight[end];
+      if (inString) {
+        if (c === "\\") end++;
+        else if (c === '"') inString = false;
+      } else if (c === '"') inString = true;
+      else if (c === "{") depth++;
+      else if (c === "}" && --depth === 0) break;
+    }
+    const item = JSON.parse(flight.slice(at, end + 1)).item;
+    items.set(item.href, item);
+    at = end + 1;
+  }
+  return items;
+}
+
+/** The parts of a card search-page.js sets by its place: a brand cell's number, a collection card's loading. */
+function placeless(kind, html) {
+  if (kind === "brand") return html.replace(/(<div class="brand-card-meta"><span>)[^<]*(<\/span>)/, "$1#$2");
+  if (kind === "collection") return html.replace(/ loading="(?:eager|lazy)"/, "");
+  return html;
+}
+
+const canonical = (value) => JSON.stringify(value, (k, v) => (v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v));
+
+async function checkCards(origin) {
+  const lib = await searchLib();
+  const queries = readJson(path.join(EXPORT_DIR, "search-queries.json"));
+  const out = { perLang: {}, differences: [], missing: [], itemDifferences: [], problems: [] };
+  for (const lang of LANGS) {
+    const document = lib.parseSearchDocument(readJson(path.join(DATA, `search-${lang}.json`)));
+    const prepared = lib.prepareSearch(document);
+    const file = searchCards[lang];
+    const compared = new Set();
+    let results = 0;
+    for (const query of queries[lang]) {
+      const res = await fetch(`${origin}${sitePathOf(lang, "/search")}?q=${encodeURIComponent(query)}`);
+      const html = await res.text();
+      const main = html.slice(html.indexOf("<main"), html.indexOf("</main>") + "</main>".length);
+      const items = payloadItems(html);
+      const paired = pairCards(lib, prepared, query, cutCards(main));
+      out.problems.push(...paired.problems.map((p) => `${lang} ${p}`));
+      results += paired.pairs.length;
+      for (const { entry, kind, html: oracleCard } of paired.pairs) {
+        const card = file.cards[entry.href];
+        if (card === undefined) {
+          out.missing.push(`${lang} ${JSON.stringify(query)}: ${entry.href}`);
+          continue;
+        }
+        if (compared.has(entry.href)) continue;
+        compared.add(entry.href);
+        const diffs = [];
+        if (card.kind !== kind) diffs.push(`kind ${card.kind} against ${kind}`);
+        const ctx = { o2p: new Map(), p2o: new Map(), origin, alternates: {}, accepted: [] };
+        const wrap = (h) => bodyOf(`<!DOCTYPE html><html><head></head><body>${h}</body></html>`);
+        compareTrees(wrap(placeless(kind, oracleCard)), wrap(placeless(kind, card.html)), ctx, "card", diffs);
+        for (const d of diffs) out.differences.push(`${lang} ${entry.href}: ${d}`);
+        const oracleItem = kind === "brand" ? undefined : items.get(entry.href);
+        if (canonical(card.item) !== canonical(oracleItem)) out.itemDifferences.push(`${lang} ${entry.href}: item ${canonical(card.item)?.slice(0, 120)} against ${canonical(oracleItem)?.slice(0, 120)}`);
+      }
+    }
+    out.perLang[lang] = { queries: queries[lang].length, results, cardsCompared: compared.size, entries: document.entries.length, cardsInFile: Object.keys(file.cards).length };
+  }
+  report.cards = out;
+  for (const lang of LANGS) {
+    const p = out.perLang[lang];
+    log(`a) ${lang} search cards: ${p.queries} queries, ${p.results} results on the oracle's pages, ${p.cardsCompared} distinct cards compared (${p.cardsInFile} in the file for ${p.entries} entries)`);
+  }
+  log(`a) search cards: ${out.missing.length} results without a card, ${out.differences.length} card differences, ${out.itemDifferences.length} item differences, ${out.problems.length} pairing problems`);
+  for (const d of [...out.missing, ...out.differences, ...out.itemDifferences, ...out.problems].slice(0, 8)) log(`   ${d}`);
+  if (out.missing.length || out.differences.length || out.itemDifferences.length || out.problems.length) failed = true;
 }
 
 // The oracle's page as Chromium draws it (for a 404, whose server HTML is empty).
@@ -353,6 +443,8 @@ function checkCD() {
   let mediaTokens = 0;
   let themeTokens = 0;
   let altTokens = 0;
+  let formTokens = 0;
+  const tokenLeaks = [];
   const altProblems = [];
   const absoluteStore = new Map();
   const mediaOutside = new Map();
@@ -384,6 +476,11 @@ function checkCD() {
       const from = sitePathOf(lang, key);
       scan(rec.main, from);
       for (const p of rec.head.preload) scan(p.href, from);
+      // The enquiry form's per-request token: empty in its island props too (SPEC 3.1, rule 1).
+      for (const props of rec.islands?.LiveEnquiryForm ?? []) {
+        formTokens++;
+        if (props?.live?.token !== "") tokenLeaks.push(`${from}: LiveEnquiryForm live.token ${JSON.stringify(props?.live?.token)}`);
+      }
       // %%ALT:<lang>%% in its frame: the record's alternate in that language is a key of that language (or the record
       // names none: /__frame and /__not-found, where the theme prints the language's home).
       for (const m of `${frag(rec.pre)}${rec.main}${frag(rec.post)}`.matchAll(/%%ALT:([a-z]+)%%/g)) {
@@ -396,6 +493,7 @@ function checkCD() {
     }
   }
   for (const [id, loc] of frags.index) scan(inflate(frags, loc), `fragment ${id}`);
+  for (const lang of LANGS) for (const [href, card] of Object.entries(searchCards[lang].cards)) scan(card.html, `search-cards-${lang} ${href}`);
   report.c = {
     urlTokens,
     altTokens,
@@ -417,6 +515,10 @@ function checkCD() {
   if (altProblems.length) failed = true;
   for (const u of report.c.unknownTargets.slice(0, 10)) log(`   ${u.path} (${u.count}×, ${u.reason}), e.g. from ${u.from[0]}`);
   if (unexplained.length) failed = true;
+  report.b.formTokens = { checked: formTokens, notEmpty: tokenLeaks };
+  log(`b) ${formTokens} LiveEnquiryForm props checked: ${tokenLeaks.length} with a token left`);
+  for (const t of tokenLeaks.slice(0, 5)) log(`   ${t}`);
+  if (tokenLeaks.length || formTokens === 0) failed = true;
   report.d = {
     mediaTokens,
     themeTokens,

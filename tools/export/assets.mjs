@@ -110,10 +110,23 @@ for (const r of all) {
   }
 }
 
+// The search's cards (data/search-cards-<lang>.json): the files their markup and their items name.
+const cardImg = new Set();
+const cardMedia = new Set();
+for (const lang of LANGS) {
+  const file = path.join(CRAWL, `search-cards-${lang}.json`);
+  if (!fs.existsSync(file)) continue;
+  for (const card of Object.values(readJson(file).cards)) {
+    for (const m of card.html.matchAll(/%%THEME%%\/assets\/(img|media)\/([^"'\s)?#]+)/g)) (m[1] === "img" ? cardImg : cardMedia).add(m[1] === "img" ? `/${m[2]}` : m[2]);
+    if (card.item) scan(card.item);
+  }
+}
+
 // assets/img: the public/ folders pages or props use, their picture files.
 const folders = new Set();
 for (const r of all) for (const p of r.used.img) folders.add(p.split("/")[1]);
 for (const p of propsImg) folders.add(p.split("/")[1]);
+for (const p of cardImg) folders.add(p.split("/")[1]);
 let imgFiles = 0;
 for (const folder of [...folders].sort()) {
   const src = path.join(SITE, "public", folder);
@@ -126,9 +139,10 @@ for (const folder of [...folders].sort()) {
   }
 }
 for (const r of all) for (const p of r.used.img) if (!outputs.has(`assets/img${p}`)) fail(`${r.sitePath} uses ${p}, which is not a picture file of public/`);
+for (const p of cardImg) if (!outputs.has(`assets/img${p}`)) fail(`a search card uses ${p}, which is not a picture file of public/`);
 
 // assets/media: build media that pages, props or sheets name.
-const media = new Set([...sheetMedia, ...propsMedia]);
+const media = new Set([...sheetMedia, ...propsMedia, ...cardMedia]);
 for (const r of all) for (const m of r.used.media) media.add(m);
 for (const m of [...media].sort()) {
   const a = path.join(SITE, ".next/static/media", m);

@@ -12,6 +12,7 @@ import { PASSWORD_FILE, THEME, harness } from "./lib.mjs";
 
 const site = harness();
 const BASE = site.url;
+console.log(`Checking ${BASE} (permalinks: ${site.permalink === "" ? "Plain" : site.permalink})`);
 const THEME_URL = `${BASE}/wp-content/themes/afoideli`;
 const DATA = join(THEME, "data");
 const manifest = JSON.parse(readFileSync(join(DATA, "manifest.json"), "utf8"));
@@ -51,7 +52,7 @@ function check(name, ok, detail = "") {
   if (!ok) console.log(`FAIL ${name} ${detail}`);
 }
 async function get(path, init = {}) {
-  const response = await fetch(BASE + path, { redirect: "manual", ...init });
+  const response = await fetch(path.startsWith("http") ? path : BASE + path, { redirect: "manual", ...init });
   return { status: response.status, location: response.headers.get("location"), headers: response.headers, text: await response.text() };
 }
 const url = (sitePath) => {
@@ -83,8 +84,7 @@ let compared = 0;
 for (const lang of manifest.langs) {
   for (const key of keys(lang).filter((key) => !key.startsWith("/__"))) {
     const rec = page(lang, key);
-    const path = new URL(url(sitePath(lang, key))).pathname;
-    const res = await get(path);
+    const res = await get(url(sitePath(lang, key)));
     const label = `${lang} ${key}`;
     check(`${label}: 200`, res.status === 200, String(res.status));
     const htmlTag = res.text.match(/<html lang="([^"]*)" class="([^"]*)">/);
@@ -138,10 +138,12 @@ for (const lang of manifest.langs) {
 
 // ---------- WordPress's own pages, in the frame ----------
 
+// Their addresses as WordPress gives them (with "Plain" permalinks, ?page_id=…, so in Greek, the path's language).
+const langOf = (address) => (/^\/en(?:\/|$)/.test(new URL(address).pathname.slice(new URL(BASE).pathname.replace(/\/$/, "").length)) ? "en" : "el");
 for (const [path, lang, kind] of [
-  ["/sxetika/", "el", "page"],
-  ["/en/about-us/", "en", "page"],
-  ["/nees-syllogies/", "el", "post"],
+  [site.pages.greek, langOf(site.pages.greek), "page"],
+  [site.pages.english, langOf(site.pages.english), "page"],
+  [site.pages.post, langOf(site.pages.post), "post"],
 ]) {
   const res = await get(path);
   const frame = page(lang, "/__frame");
@@ -170,27 +172,33 @@ const themes = await get("/wp-admin/themes.php", { headers: { Cookie: cookies } 
 check("wp-admin/themes.php: 200, lists the theme with its screenshot", themes.status === 200 && themes.text.includes("Afoi Deli Floor + Bath") && themes.text.includes("afoideli/screenshot.png"), String(themes.status));
 const dashboard = await get("/wp-admin/", { headers: { Cookie: cookies } });
 check("wp-admin/: 200, no notice about the pack", dashboard.status === 200 && !dashboard.text.includes("Afoi Deli: the site&#039;s pages cannot be read"), String(dashboard.status));
-const asAdmin = await get(new URL(url("/collections/kronos-rocks")).pathname, { headers: { Cookie: cookies } });
+const asAdmin = await get(url("/collections/kronos-rocks"), { headers: { Cookie: cookies } });
 check("pack page for a logged-in administrator: admin bar and its offsets", asAdmin.status === 200 && asAdmin.text.includes('id="wpadminbar"') && asAdmin.text.includes("assets/css/admin-bar.css") && /<body class="[^"]*admin-bar/.test(asAdmin.text));
-const rest = await get("/wp-json/");
+const rest = await get(slash ? "/wp-json/" : "/?rest_route=/");
 let restJson = null;
 try {
   restJson = JSON.parse(rest.text);
 } catch {
   // Checked below.
 }
-check("/wp-json/: 200 JSON, WordPress's own", rest.status === 200 && restJson !== null && typeof restJson.name === "string" && Array.isArray(restJson.namespaces), String(rest.status));
+check(`${slash ? "/wp-json/" : "/?rest_route=/"}: 200 JSON, WordPress's own`, rest.status === 200 && restJson !== null && typeof restJson.name === "string" && Array.isArray(restJson.namespaces), String(rest.status));
 const restRoute = await get("/?rest_route=/wp/v2/pages");
 check("/?rest_route=/wp/v2/pages: REST answers on the home address", restRoute.status === 200 && restRoute.text.startsWith("["), String(restRoute.status));
-const feed = await get("/feed/");
-check("/feed/: 200 RSS", feed.status === 200 && feed.text.includes("<rss"), String(feed.status));
+const feed = await get(slash ? "/feed/" : "/?feed=rss2");
+check(`${slash ? "/feed/" : "/?feed=rss2"}: 200 RSS`, feed.status === 200 && feed.text.includes("<rss"), String(feed.status));
 const preview = await get("/?p=1");
-check("/?p=1: WordPress answers its own query on the home address (301 to the post)", preview.status === 301 && (preview.location ?? "").includes("hello-world"), `${preview.status} ${preview.location}`);
-const post = await get("/collections/kronos-rocks/", { method: "POST", body: "a=1", headers: { "Content-Type": "application/x-www-form-urlencoded" } });
+check(
+  "/?p=1: WordPress answers its own query on the home address",
+  slash ? preview.status === 301 && (preview.location ?? "").includes("hello-world") : preview.status === 200 && /<title>[^<]*Hello world/.test(preview.text),
+  `${preview.status} ${preview.location ?? ""}`,
+);
+const canonical = url("/collections/kronos-rocks");
+const other = slash ? canonical.replace(/\/$/, "") : `${canonical}/`;
+const post = await get(canonical, { method: "POST", body: "a=1", headers: { "Content-Type": "application/x-www-form-urlencoded" } });
 check("POST to a pack page: the page, 200, no redirect", post.status === 200 && post.text.includes("afoideli-config"), String(post.status));
-const postNonCanonical = await get("/collections/kronos-rocks", { method: "POST", body: "a=1", headers: { "Content-Type": "application/x-www-form-urlencoded" } });
+const postNonCanonical = await get(other, { method: "POST", body: "a=1", headers: { "Content-Type": "application/x-www-form-urlencoded" } });
 check("POST to a pack page's other form: the page, 200, no redirect", postNonCanonical.status === 200, String(postNonCanonical.status));
-const head = await fetch(`${BASE}/collections/kronos-rocks/`, { method: "HEAD" });
+const head = await fetch(canonical, { method: "HEAD" });
 check("HEAD on a pack page: 200", head.status === 200, String(head.status));
 
 const failed = results.filter((result) => !result.ok);

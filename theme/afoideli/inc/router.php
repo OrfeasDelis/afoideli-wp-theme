@@ -270,6 +270,11 @@ function afoideli_parse_request( $parse, $wp, $extra = '' ) {
 	}
 	// The special pages are printed by the templates, never answered at an address of their own.
 	if ( str_starts_with( $request['key'], '/__' ) || ! afoideli_pack_has( $request['lang'], $request['key'] ) ) {
+		// With "Plain" permalinks WordPress reads no path and would show its front page at any address: an address
+		// that is neither the home nor a page of the site is Not found.
+		if ( '' === (string) get_option( 'permalink_structure' ) && ! in_array( $request['rel'], array( '/', '/index.php' ), true ) ) {
+			add_filter( 'request', 'afoideli_request_not_found' );
+		}
 		return $parse;
 	}
 
@@ -293,6 +298,17 @@ function afoideli_parse_request( $parse, $wp, $extra = '' ) {
 	return false;
 }
 add_filter( 'do_parse_request', 'afoideli_parse_request', 10, 3 );
+
+/**
+ * Asks WordPress for its 404 (with "Plain" permalinks, for an address WordPress cannot read).
+ *
+ * @param array $vars The query variables WordPress parsed.
+ * @return array
+ */
+function afoideli_request_not_found( $vars ) {
+	$vars['error'] = '404';
+	return $vars;
+}
 
 /**
  * Makes a record of the pack the current page when WordPress itself chose the template: /__not-found for its 404,

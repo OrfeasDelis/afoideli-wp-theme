@@ -33,6 +33,9 @@ The site's enquiry forms send each enquiry as one email, in Greek, through WordP
 
 The email comes from WordPress's own sending address with the name «Ιστότοπος Αφοί Δελή Ε.Ε.»; replying answers the visitor. Many hosts deliver WordPress's mail only through an SMTP plugin, which also sets the sending address: send yourself an enquiry from the site's Contact page once it is set up. If the address in use is not valid, the forms tell visitors that nothing was sent and give them the showrooms' phones, and wp-admin says so on the dashboard. Behind a proxy or a CDN, every visitor reaches WordPress from the proxy's address and the forms' limits would count them as one: a developer gives the visitor's address with the filter afoideli_enquiry_client_address.
 
+* The forms' short-lived counters are cleared by WordPress's scheduled tasks (WP-Cron). Keep them running: if DISABLE_WP_CRON is set in wp-config.php, the host must run wp-cron.php on a schedule instead.
+* Many SMTP plugins keep an email log, a copy of every message sent. Turn it off for the site to keep nothing of an enquiry.
+
 = Menus =
 
 Two menu locations are registered, "Header" and "Footer", so that menus can be assigned to them, but this version does not draw them: the site's menu comes from the pack, as the Node site builds it.

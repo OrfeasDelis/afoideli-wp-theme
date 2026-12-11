@@ -215,7 +215,8 @@ if ( 'none' !== $afd_theme ) {
 	switch_theme( 'afoideli' );
 }
 
-echo wp_json_encode(
+// The upgrader's skin flushes output buffers (show_message()), so its HTML may precede this line: it is tagged.
+echo "\nAFD-RESULT ", wp_json_encode(
 	array(
 		'theme'     => get_stylesheet(),
 		'permalink' => get_option( 'permalink_structure' ),

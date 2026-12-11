@@ -2,8 +2,8 @@
 /**
  * The head of the pack's pages (SPEC.md, section 6): the record's title, description, canonical, hreflang alternates
  * and Open Graph tags, each value escaped; robots by the pack's stage through wp_robots; and wp_head() without what
- * WordPress prints for its own content (its canonical, shortlink and feed links, the block library, global styles,
- * the emoji script). WordPress's own pages keep all of it.
+ * WordPress prints for its own content (its canonical, shortlink and feed links, the block library, global styles
+ * and their font faces, the emoji script). WordPress's own pages keep all of it.
  *
  * @package afoideli
  */
@@ -30,6 +30,8 @@ function afoideli_prepare_pack_head() {
 	remove_action( 'wp_print_styles', 'print_emoji_styles' );
 	remove_action( 'wp_footer', 'wp_enqueue_global_styles', 1 );
 	remove_action( 'wp_footer', 'wp_enqueue_stored_styles', 1 );
+	// The font faces of global styles (the Font Library): the pack's own stylesheet brings the site's fonts.
+	remove_action( 'wp_head', 'wp_print_font_faces', 50 );
 	add_action( 'wp_enqueue_scripts', 'afoideli_dequeue_block_styles', 100 );
 }
 

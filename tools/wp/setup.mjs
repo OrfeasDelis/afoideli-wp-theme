@@ -94,7 +94,8 @@ const zip = join(ROOT, "dist/afoideli.zip");
 if (themeMode === "zip" && !existsSync(zip)) throw new Error("No dist/afoideli.zip: run npm run zip first");
 
 const output = php([join(ROOT, "tools/wp/install.php"), JSON.stringify({ wpDir: site.wpDir, url: site.url, passwordFile: PASSWORD_FILE, theme: themeMode, zip, permalink })]);
-writeState({ ...site, theme: themeMode, permalink, pages: JSON.parse(output.trim().split("\n").pop()).pages });
-console.log(output.trim());
+const result = JSON.parse(output.match(/^AFD-RESULT (\{.*\})$/m)[1]);
+writeState({ ...site, theme: themeMode, permalink, pages: result.pages });
+console.log(`Theme: ${result.theme}; permalinks: ${result.permalink === "" ? "Plain" : result.permalink}; pages: ${Object.values(result.pages).join(" ")}`);
 console.log(`Test WordPress ready at ${site.url} (theme: ${themeMode}) in ${((Date.now() - started) / 1000).toFixed(1)} s`);
 console.log(`Administrator: admin, password in ${PASSWORD_FILE}`);

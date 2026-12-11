@@ -26,6 +26,7 @@ const login = await fetch(`${site.url}/wp-login.php`, {
   headers: { "Content-Type": "application/x-www-form-urlencoded", Cookie: "wordpress_test_cookie=WP%20Cookie%20check" },
   body: new URLSearchParams({ log: "admin", pwd: readFileSync(PASSWORD_FILE, "utf8").trim(), "wp-submit": "Log In", testcookie: "1" }),
 });
+await login.arrayBuffer();
 const cookies = login.headers.getSetCookie().map((cookie) => cookie.split(";")[0]).join("; ");
 const get = async (path, admin = false) => {
   const response = await fetch(site.url + path, { redirect: "manual", headers: admin ? { Cookie: cookies } : {} });

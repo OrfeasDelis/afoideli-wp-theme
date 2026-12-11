@@ -166,6 +166,7 @@ const login = await fetch(`${BASE}/wp-login.php`, {
   headers: { "Content-Type": "application/x-www-form-urlencoded", Cookie: "wordpress_test_cookie=WP%20Cookie%20check" },
   body: new URLSearchParams({ log: "admin", pwd: password, "wp-submit": "Log In", redirect_to: `${BASE}/wp-admin/`, testcookie: "1" }),
 });
+await login.arrayBuffer();
 const cookies = login.headers.getSetCookie().map((cookie) => cookie.split(";")[0]).join("; ");
 check("wp-login.php: the administrator logs in", login.status === 302 && cookies.includes("wordpress_logged_in_"), `${login.status}`);
 const themes = await get("/wp-admin/themes.php", { headers: { Cookie: cookies } });

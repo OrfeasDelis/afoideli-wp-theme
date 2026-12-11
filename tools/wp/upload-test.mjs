@@ -53,6 +53,7 @@ check("Themes screen: the active theme is Afoi Deli Floor + Bath", (await page.l
 
 for (const path of ["/", "/en/", "/collections/kronos-rocks/", "/en/collections/fantini-nostromo/", "/sxetika/", "/no-such-page/"]) {
   const response = await fetch(site.url + path, { redirect: "manual" });
+  await response.arrayBuffer(); // Read every body: Node's fetch fails when a closed connection still holds one.
   const expected = path === "/no-such-page/" ? 404 : 200;
   check(`after upload 1: ${path} ${expected}`, response.status === expected, String(response.status));
 }

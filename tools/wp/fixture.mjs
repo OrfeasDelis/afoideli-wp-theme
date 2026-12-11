@@ -8,7 +8,7 @@
 // ignored by git), --unlink takes the links away.
 import { createHash } from "node:crypto";
 import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { deflateRawSync } from "node:zlib";
 import { ROOT, THEME, WORK } from "./lib.mjs";
 
@@ -18,7 +18,8 @@ const option = (name, fallback) => {
 };
 const ORACLE = option("oracle", "http://localhost:3203");
 const SITE = option("site", join(WORK, "site"));
-const OUT = join(WORK, "fixture");
+// --from=<dir> links another pack laid out the same way (data/ and the generated assets), e.g. a copy of the real one.
+const OUT = resolve(ROOT, option("from", join(WORK, "fixture")));
 const LOCK = JSON.parse(readFileSync(join(ROOT, "site.lock.json"), "utf8"));
 const MEDIA_HOST = new URL(LOCK.mediaBase).host;
 const PUBLIC_FOLDERS = ["floor-bath", "brands", "categories", "showrooms"];
@@ -33,6 +34,7 @@ const LINKS = [
   ["assets/fonts", "assets/fonts"],
   ["assets/img", "assets/img"],
   ["assets/media", "assets/media"],
+  ["assets/js/gen", "assets/js/gen"],
 ];
 
 function unlink() {
@@ -53,6 +55,7 @@ function link() {
   if (!existsSync(join(OUT, "data/manifest.json"))) throw new Error("No fixture: run npm run wp:fixture with the oracle running");
   unlink();
   for (const [inTheme, inFixture] of LINKS) {
+    if (!existsSync(join(OUT, inFixture))) continue;
     mkdirSync(dirname(join(THEME, inTheme)), { recursive: true });
     symlinkSync(join(OUT, inFixture), join(THEME, inTheme));
   }
@@ -67,7 +70,7 @@ if (process.argv.includes("--unlink")) {
 }
 if (process.argv.includes("--link")) {
   link();
-  console.log("Fixture linked into the theme");
+  console.log(`Linked ${OUT} into the theme; restart a running test server (npm run wp:stop, npm run wp:start): PHP's realpath cache keeps the old links for up to 2 minutes`);
   process.exit(0);
 }
 

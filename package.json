@@ -1,0 +1,9 @@
+{
+  "name": "afoideli-wp-theme",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "The Afoi Deli website as a WordPress theme, exported from a build of afoideli-web",
+  "engines": { "node": ">=22.18.0" },
+  "scripts": {}
+}

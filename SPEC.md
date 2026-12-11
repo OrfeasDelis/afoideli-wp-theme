@@ -1,0 +1,168 @@
+# afoideli-wp-theme: the contract
+
+This repository turns a build of the Afoi Deli website (`OrfeasDelis/afoideli-web`, a Next.js application) into a
+WordPress theme. WordPress is a second place the same site is served from: every page's content is exported
+ready-made from the Node site, so it matches by construction, and the theme adds what WordPress needs around it
+(routing, head tags, the frame for WordPress's own pages, forms, search, plain-JavaScript behaviour).
+
+Three parts are built by different hands and meet only through this file:
+
+| Part | Folder | Does |
+| --- | --- | --- |
+| Exporter | `tools/export/` | Builds the site at the pinned commit, crawls every page, writes the **pack** and the generated assets into the theme |
+| Theme | `theme/afoideli/` (PHP) | Serves each address from the pack; WordPress pages, posts and Not found in the site's frame |
+| Scripts | `theme/afoideli/assets/js/` | The behaviour React gives the Node site, in plain JavaScript on the same markup |
+
+`afoideli-web` is never changed by this repository. The exporter works on a copy.
+
+## 1. Words
+
+- **Site**: `afoideli-web` at the commit in `site.lock.json`.
+- **Oracle**: the unmodified site, built and served by `next start`. What it answers is the truth every check compares against.
+- **Site path**: an address as the site writes it: `/collections/kronos-rocks`, `/en/collections/kronos-rocks`, `/`, `/en`. Never a trailing slash.
+- **Key**: a page inside one language: the site path without the `/en` prefix. `/` for both home pages.
+- **Languages**: `el` (default, no prefix) and `en` (prefix `/en`).
+- **Stage**: `review` or `production`, the site's own notion. Today every record is `review`; the pack is built at the review stage and the theme then asks search engines not to index.
+
+## 2. Repository layout
+
+```
+site.lock.json            { "repo": "OrfeasDelis/afoideli-web", "commit": "<sha>", "mediaBase": "https://….public.blob.vercel-storage.com" }
+theme/afoideli/           the theme: exactly what the zip contains
+  data/                   the pack (generated, not in git)
+  assets/css/site.css     generated from the site's build
+  assets/fonts/ img/ media/   generated
+  assets/js/gen/          generated: logic compiled from the site's TypeScript
+  assets/js/*.js          hand-written behaviour
+tools/export/             the exporter
+tools/wp/                 a local WordPress for tests (WordPress from its GitHub mirror, SQLite)
+tools/parity/             comparisons between the oracle and WordPress
+.work/                    scratch, ignored: site copy, crawl store, test WordPress
+dist/                     built zips, ignored
+```
+
+## 3. The pack (`theme/afoideli/data/`)
+
+| File | Content |
+| --- | --- |
+| `manifest.json` | `{ format: 1, site: {repo, commit, stage}, built, mediaBase, langs: ["el","en"], htmlClass, css: [{id, file}], fonts: [file…], counts: {el, en}, files: {name: {bytes, sha256}} }` |
+| `pages-el.pack`, `pages-en.pack` | Page records, concatenated |
+| `pages-el.idx.php`, `pages-en.idx.php` | `<?php return [ '<key>' => [offset, length], … ];` |
+| `frags.pack`, `frags.idx.php` | Shared HTML fragments by id (`sha1` of the fragment, first 16 hex) |
+| `shell-el.json`, `shell-en.json` | Data of frame components that is the same on every page (menu, search settings…): `{ "<IslandName>": <props> }` |
+| `messages-el.json`, `messages-en.json` | The site's interface words (`messages/*.json`) |
+| `search-el.json`, `search-en.json` | The site's search lists, as `/search/index/<version>` answers them |
+| `redirects.json` | `[{from, to}]` site paths: `content/site/redirects.json` plus every internal redirect the crawl met |
+
+A record in a `.pack` is the raw DEFLATE (`zlib.deflateRawSync`, PHP `gzinflate`) of UTF-8 JSON. Offsets and lengths are bytes.
+
+A **page record**:
+
+```json
+{
+  "key": "/collections/kronos-rocks", "lang": "el", "status": 200,
+  "head": {
+    "title": "…", "description": "…or null",
+    "canonical": "/collections/kronos-rocks",
+    "alternates": { "el": "/collections/kronos-rocks", "en": "/en/collections/kronos-rocks", "x-default": "/collections/kronos-rocks" },
+    "og": { "og:title": "…" },
+    "preload": [ { "as": "image", "href": "%%MEDIA%%/media/…" } ]
+  },
+  "css": ["a"],
+  "pre": "<frag id>", "main": "<main …>…</main>", "post": "<frag id>",
+  "islands": { "SheetOptions": [ { …props… } ] }
+}
+```
+
+- `pre` is everything inside `<body>` before `<main`, `post` everything after `</main>`. Printed one after the other they are the site's whole body. They are stored in `frags.pack` because most pages share them.
+- `head` values are site paths and plain text, never markup. The theme escapes them.
+- Special keys, present in both languages: `/__not-found` (the site's Not found page, `status: 404`) and `/__frame` (a neutral page's `pre` and `post`, with `main` holding only the opening tag the site gives a text page, for WordPress's own pages).
+- `/search` and `/contact` are stored without a query. What a query changes is the scripts' and the theme's work.
+
+### 3.1 What the exporter guarantees about HTML in `pre`, `main`, `post`
+
+1. No `<script>`, no comments, no Next.js or React leftovers that only its runtime reads (the leading hidden boundary `<div hidden>`, `$ACTION…` inputs, `nonce`).
+2. Every internal link and form action is a token: `%%URL:<site path>%%` followed by the original `?query` and `#hash`, e.g. `href="%%URL:/en/contact%%?type=samples#enquiry"`. Links to other sites, `mailto:`, `tel:` and bare `#hash` are untouched.
+3. Every picture address is direct, with no optimizer in between:
+   - a record's picture: `%%MEDIA%%/media/…` (the picture store);
+   - a file of the site's `public/` folder: `%%THEME%%/assets/img/…` (same sub-path);
+   - a file the build emitted under `/_next/static/media/`: `%%THEME%%/assets/media/…`.
+   `srcset` and `sizes` are removed in pack format 1 (one file per picture). Everything else on the `<img>` stays (`alt`, `width`, `height`, `class`, `style`, `loading`, `decoding`, `data-*`).
+4. Islands (section 4) are marked with `data-afd` and `data-afd-i`.
+5. Otherwise the markup is byte for byte what the oracle sends: same elements, order, classes, attributes, text. Ids React generates stay.
+
+Tokens are the only non-HTML in a fragment. The theme replaces them when it prints: `%%URL:…%%` by `afoideli_url()`, `%%THEME%%` by the theme's address, `%%MEDIA%%` by the picture store's address.
+
+## 4. Islands: the data interactive components need
+
+On the Node site, a component that reacts to the visitor is a React client component, and the data it works with (the other finishes of a product, the menu's groups) travels as its props, not in the markup. The exporter collects those props:
+
+- In its copy of the site, every exported component of a `"use client"` file is wrapped so that, when the server renders it, a marker with its name and its props (as JSON; functions, React elements and `children` dropped) stands before its output and an end marker after it.
+- After the crawl, each marker pair is removed. The first element between them gets `data-afd="<Name>"` and `data-afd-i="<n>"`; `n` counts that name's instances on the page from 0. A component that rendered no element leaves `<template data-afd-slot="<Name>" data-afd-i="<n>"></template>` in its place.
+- `tools/export/islands.config.json` lists which names go into the pack: `page` names into each record's `islands`, `shell` names once per language into `shell-<lang>.json` (their props must be the same on every page of the language; the exporter says so when they are not). A name in neither list is unmarked and left out. The crawl store keeps everything, so changing the list needs no new crawl.
+- `.work/crawl/islands-report.json` lists every name met, how many pages and instances, and the size of its props.
+
+## 5. Generated assets
+
+- `assets/css/site.css`: the stylesheets the site's pages link, in their order, with font and image addresses rewritten to `../fonts/…` and `../media/…`. If pages link different sets, one file per set member and each record's `css` names its files in order.
+- `assets/fonts/`: the font files those sheets name. `manifest.fonts` lists the ones the site preloads.
+- `assets/img/`: the site's `public/` folders that pages use (`floor-bath`, `brands`, `categories`, `showrooms`).
+- `assets/media/`: `/_next/static/media/` files that pages or sheets name.
+- `assets/js/gen/`: logic compiled from the site's own TypeScript with esbuild as classic scripts that add to `window.AFD.lib`: the search matcher (`lib/search`), the saved-list store, the enquiry form's rules. Never edited by hand.
+
+## 6. The theme at run time
+
+Request flow, front end only (never in wp-admin, REST, AJAX, cron or feeds):
+
+1. `do_parse_request`: take the request's path relative to the site's home path. `/en` or `/en/…` is English, anything else Greek. Paths under `/wp-` are left alone.
+2. A path in `redirects.json` answers 301 to its target.
+3. A key in the language's index is a **pack page**: WordPress's own parsing and its main database query are skipped, the answer is 200, and `views/pack-page.php` prints the record. When the address is not in its canonical form (section 7), GET and HEAD answer 301 to it, query kept.
+4. Anything else is WordPress's: pages, posts, WooCommerce, in the frame of `/__frame`. What WordPress cannot find is `404.php`, which prints `/__not-found`.
+
+Functions other parts may rely on (all in `inc/`):
+
+| Function | Answers |
+| --- | --- |
+| `afoideli_lang()` | `'el'` or `'en'` for this request |
+| `afoideli_url( $site_path )` | The WordPress address of a site path, query and hash kept, trailing slash by the permalink setting |
+| `afoideli_page()` | The current pack page's record, or null |
+| `afoideli_pack_get( $lang, $key )` | A record, or null |
+| `afoideli_frag( $id )` | A shared fragment |
+| `afoideli_render( $html )` | A fragment with its tokens replaced |
+| `afoideli_shell( $lang )`, `afoideli_messages( $lang )` | The decoded JSON files |
+
+Every page of the theme prints, in this order: `<!DOCTYPE html>`, `<html lang="el|en" class="<manifest.htmlClass>">`, `<head>` with `wp_head()`, `<body <?php body_class(); ?>>`, `wp_body_open()`, `pre`, `main`, `post`, the two JSON blocks below, `wp_footer()`.
+
+Head tags of a pack page come from the record: title (`pre_get_document_title`), description, canonical, `hreflang` alternates, Open Graph, robots (`noindex, nofollow` whenever the manifest's stage is not `production`). WordPress's own canonical, shortlink and feed links are not printed there. `wp-block-library`, global styles and the emoji script are not loaded on pack pages; they are on WordPress's own pages.
+
+Data for the scripts, printed before `wp_footer()`:
+
+```html
+<script type="application/json" id="afoideli-config">{ "lang": "el", "home": "https://example.gr", "theme": "…/wp-content/themes/afoideli", "media": "https://….public.blob.vercel-storage.com", "slash": true, "data": "…/themes/afoideli/data", "version": "<manifest.site.commit, 8 chars>", "stage": "review", "key": "/collections/kronos-rocks" }</script>
+<script type="application/json" id="afoideli-islands">{ "SheetOptions": [ … ] }</script>
+```
+
+## 7. Addresses in WordPress
+
+`afoideli_url('/en/collections/x?y=1#z')` is `<home>/en/collections/x/?y=1#z` when the permalink structure ends in `/` (WordPress's default and the live site's), `<home>/en/collections/x?y=1#z` otherwise. `/` is `<home>/`, `/en` is `<home>/en/`. `<home>` is the site's home address without WPML's language folder.
+
+## 8. Scripts
+
+- Classic scripts, `defer`, no framework, no dependencies, ES2020. One global, `window.AFD`.
+- `AFD.config` (the config block), `AFD.url(sitePath)`, `AFD.media(src)` (a record's `/media/…` or a `public/` path to its address), `AFD.t('ns.key', vars)` (the site's words, with its plural rule), `AFD.island(el)` and `AFD.islands(name)` (props), `AFD.shell()` and `AFD.messages()` (promises of the JSON files, fetched once, versioned by `config.version`).
+- A script changes nothing a visitor sees until they act. With scripts off, every page still reads and every link works.
+- Behaviour, markup, classes, ARIA attributes, focus handling and wording are the Node site's. Where React builds markup only when something opens (the menu panel, search results), the script builds the same markup.
+- `core.js` loads on every page (frame: header, menu, search, saved list, toast, breadcrumb). Page families load their own file only where a record has the islands for it.
+
+## 9. Checks
+
+- **Markup**: `tools/parity/dom.mjs <site path…>` loads each path from the oracle and from WordPress and compares the body as trees. Ignored: scripts, comments, the hidden boundary, `$ACTION…` inputs, `src`/`srcset`/`sizes` of `<img>`, island marks and slots, a trailing slash and the origin in `href`/`action`.
+- **Picture**: `tools/parity/shots.mjs` screenshots both at 390, 768, 1280 and 1440 px and counts differing pixels.
+- **Behaviour**: Playwright specs per script, each run against the oracle first (to prove the spec) and then against WordPress.
+
+## 10. Rules of this repository
+
+- Commits are authored as OrfeasDelis, with no attribution or co-author lines. Small commits with plain messages.
+- No secret, token or password in any file. The picture store's address is public.
+- Generated files are never edited by hand; change the generator.
+- PHP: WordPress coding conventions, every dynamic value escaped where it is printed (`esc_html`, `esc_attr`, `esc_url`, `wp_json_encode`), prefix `afoideli_`, text domain `afoideli`, no closing `?>`, works on PHP 8.0 to 8.4 and WordPress 6.4 or later. Fragments from the pack are the theme's own templates, built from the owner's repository: they are printed through `afoideli_render()` only.

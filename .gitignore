@@ -1,0 +1,10 @@
+node_modules/
+.work/
+dist/
+*.log
+.DS_Store
+Thumbs.db
+
+# The pack is built by tools/export from the site at the commit in site.lock.json
+theme/afoideli/data/*
+!theme/afoideli/data/.gitkeep

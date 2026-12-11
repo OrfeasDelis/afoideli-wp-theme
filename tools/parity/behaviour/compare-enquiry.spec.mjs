@@ -88,6 +88,18 @@ async function fill(form, lang, { name, email, message }) {
 }
 
 const OPTIONS = { reducedMotion: "reduce" };
+
+// An oracle without mail settings draws the form that says sending is not set up, which the pack never holds: nothing
+// of the band compares then. Asked once per origin, from Contact's markup.
+const oracleSending = new Map();
+test.beforeEach(async ({ oracleOrigin }) => {
+  if (!oracleSending.has(oracleOrigin)) {
+    const html = await (await fetch(`${oracleOrigin.replace(/\/+$/u, "")}/contact`)).text();
+    // The caption beside the button (the words alone stand in the page's payload too).
+    oracleSending.set(oracleOrigin, !html.includes(`<span class="ad-caption">${words("el").site.enquiry.offNote}</span>`));
+  }
+  test.skip(!oracleSending.get(oracleOrigin), "the oracle has no mail settings: start the one of tools/parity/enquiry-oracle.mjs (AFD_ORACLE)");
+});
 const LANGS = [
   ["el", ""],
   ["en", "/en"],

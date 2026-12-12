@@ -628,3 +628,111 @@ html:has(.home-search[open]) {
   display: block;
   color: white;
 }
+/* Borderless supplier strip on paper. Keep both halves the same width for the loop. */
+.fb-home-band {
+  padding-bottom: 0;
+}
+.fb-home-brands {
+  background: var(--paper);
+  color: var(--ink);
+  padding: clamp(38px, 4.7vw, 72px) 0 0;
+  margin-top: clamp(45px, 5vw, 86px);
+}
+.fb-home-brands .fb-home-brands__head {
+  align-items: center;
+  margin-bottom: clamp(14px, 2vw, 32px);
+  gap: 18px;
+}
+.fb-home-brands__head .kicker {
+  color: inherit;
+  text-transform: none;
+  font-weight: 400;
+  font-size: clamp(36px, 3.8vw, 64px);
+  letter-spacing: -0.043em;
+  line-height: 1.13;
+}
+.fb-home-brands__head .fb-home-brands__toggle {
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  gap: 8px;
+  color: inherit;
+}
+.fb-home-brands__toggle:before {
+  content: "";
+  height: 12px;
+  width: 9px;
+  box-sizing: border-box;
+  border-inline: 3px solid;
+}
+[data-paused="true"] .fb-home-brands__toggle:before {
+  border: 6px solid transparent;
+  border-left: 9px solid;
+  border-right: 0;
+}
+.fb-home-brands__viewport {
+  border: 0;
+  padding: 16px 0 36px;
+}
+.fb-home-brands__line {
+  border: none;
+}
+.fb-home-brands__track {
+  animation-duration: calc(var(--fb-brands-count, 25) * 5.8s);
+}
+.fb-home-brand {
+  padding: 0 6px;
+}
+.fb-home-brands .fb-home-brand__cell,
+.fb-home-brands .fb-home-brand__cell:hover {
+  width: clamp(172px, 15.4vw, 268px);
+  height: auto;
+  aspect-ratio: 378/334;
+  min-width: 0;
+  border: none;
+  color: var(--ink);
+  background: transparent;
+  transition: transform 0.32s ease;
+}
+.fb-home-brand__logo {
+  width: clamp(107px, 9vw, 162px);
+  height: clamp(38px, 3.5vw, 56px);
+  opacity: 1;
+  filter: grayscale(1) brightness(0.25);
+  mix-blend-mode: multiply;
+}
+.fb-home-brand__name {
+  font-size: clamp(17px, 1.3vw, 24px);
+  letter-spacing: -0.035em;
+  white-space: normal;
+  text-align: center;
+  line-height: 1.1;
+  max-width: 145px;
+}
+.fb-home-brands a.fb-home-brand__cell:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -6px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .fb-home-brands a.fb-home-brand__cell:is(:hover, :focus-visible) {
+    transform: translateY(-5px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fb-home-brands__track {
+    animation: none;
+  }
+  .fb-home-brands__line {
+    gap: 20px 0;
+    grid-template-columns: repeat(auto-fit, minmax(min(150px, 50%), 1fr));
+  }
+  .fb-home-brands .fb-home-brand__cell,
+  .fb-home-brands .fb-home-brand__cell:hover {
+    width: 100%;
+    transition: none;
+  }
+  .fb-home-brand__logo {
+    max-width: 95%;
+  }
+}

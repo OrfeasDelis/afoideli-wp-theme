@@ -128,6 +128,7 @@ function page(record, lang, ctx) {
     version: manifest.site.commit.slice(0, 8),
     stage: manifest.site.stage,
     key: record.key,
+    contacts: readJson(path.join(DATA, `shell-${lang}.json`)).EnquirySiteProvider?.value?.contacts,
   };
   const sheets = (record.css ?? []).map((id) => manifest.css.find((sheet) => sheet.id === id)).filter(Boolean);
   const scripts = scriptFiles(record);
@@ -138,6 +139,7 @@ function page(record, lang, ctx) {
     `<title>${escapeHtml(record.head.title)}</title>`,
     ...sheets.map((sheet) => `<link rel="stylesheet" href="${ctx.theme}/${sheet.file}"/>`),
     `<link rel="stylesheet" href="${ctx.theme}/assets/css/menu.css"/>`,
+    ...(record.key === "/contact" ? [`<link rel="stylesheet" href="${ctx.theme}/assets/css/contact.css"/>`] : []),
     ...(record.key === "/" ? [`<link rel="stylesheet" href="${ctx.theme}/assets/css/home.css"/>`] : []),
     "</head><body>",
     render(fragment(record.pre), ctx, record),

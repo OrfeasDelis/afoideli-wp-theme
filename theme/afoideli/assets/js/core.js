@@ -972,11 +972,10 @@
     const menuButton = d.getElementById("menu-toggle");
     const light = header !== null && header.classList.contains("header--light");
 
-    // «Αναζήτηση»: the field with its picks, in place, before the button.
-    // Home previews a separate search surface. Keep other pages' inline search.
-    const homeSearch = searchButton && d.querySelector(".fb-home-hero") && typeof HTMLDialogElement !== "undefined";
+    // Use the same dialog on every route, with inline search for older browsers.
+    const dialogSearch = searchButton && typeof HTMLDialogElement !== "undefined" && HTMLDialogElement.prototype.showModal;
     let searchPanel = null;
-    if (homeSearch) {
+    if (dialogSearch) {
       searchButton.setAttribute("aria-haspopup", "dialog");
       searchButton.setAttribute("aria-controls", "home-search");
       searchButton.setAttribute("aria-label", searchButton.textContent.replace("+", "").trim());
@@ -1008,7 +1007,7 @@
         },
         onEscape: closeSearch,
       });
-      if (homeSearch) {
+      if (dialogSearch) {
         const close = h("button", { type: "button", class: "hbtn" }, t("ds.close"), plus());
         close.addEventListener("click", closeSearch);
         headerSearch.input.autofocus = true;
@@ -1391,12 +1390,22 @@
     const groups = [...(map?.querySelectorAll(".footer-col") || [])];
     if (!title || !groups.length || groups.some((g) => !g.querySelector(".kicker"))) return;
     const en = LANG === "en";
-    const contact = h(
-      "div",
-      { class: "footer-direct" },
-      h("a", { href: "mailto:info@afoideli.gr" }, "info@afoideli.gr"),
-      h("a", { href: "tel:+302105772304" }, "+30 210 577 2304"),
-    );
+    const contact = h("div", { class: "footer-direct" });
+    // Match the localized showroom links to the pack's public contact directory.
+    const directory = config.contacts;
+    for (const link of map.querySelectorAll("a[href]")) {
+      const address = link.querySelector("small");
+      if (!address || !link.pathname.includes("/showrooms/")) continue;
+      const name = link.firstChild.textContent.trim();
+      const room = directory?.showrooms?.find((item) => item.showroom === name);
+      const email = room?.email || directory?.email;
+      contact.append(h("address", {},
+        h("a", { class: "room-name", href: link.href }, name),
+        h("span", {}, address.textContent),
+        (room?.phones || []).map((phone) => h("a", { href: phone.href }, phone.label)),
+        email && h("a", { href: email.href }, email.label),
+      ));
+    }
     const intro = h("div", { class: "footer-intro" });
     title.before(intro);
     intro.append(title, contact);

@@ -1384,8 +1384,67 @@
   // ------------------------------------------------------------------------------------------------------------------
   // Start.
 
+  function initFooter() {
+    const footer = d.querySelector("footer.footer");
+    const map = footer?.querySelector(".footer-sitemap");
+    const title = map?.querySelector("h2");
+    const groups = [...(map?.querySelectorAll(".footer-col") || [])];
+    if (!title || !groups.length || groups.some((g) => !g.querySelector(".kicker"))) return;
+    const en = LANG === "en";
+    const contact = h(
+      "div",
+      { class: "footer-direct" },
+      h("a", { href: "mailto:info@afoideli.gr" }, "info@afoideli.gr"),
+      h("a", { href: "tel:+302105772304" }, "+30 210 577 2304"),
+    );
+    const intro = h("div", { class: "footer-intro" });
+    title.before(intro);
+    intro.append(title, contact);
+    const rows = groups.map((group, index) => {
+      const label = group.querySelector(".kicker");
+      const id = "afd-footer-" + index;
+      const content = h("div", { class: "footer-links" }, [...group.querySelectorAll("a")]);
+      const panel = h("div", { id, class: "footer-fold", inert: true }, content);
+      const button = h(
+        "button",
+        { type: "button", "aria-controls": id, "aria-expanded": "false" },
+        label.textContent,
+        h("i", { "aria-hidden": "true" }),
+      );
+      group.replaceChildren(button, panel);
+      return { button, panel };
+    });
+    function select(item) {
+      for (const row of rows) {
+        row.button.setAttribute("aria-expanded", String(item === row));
+        row.panel.toggleAttribute("inert", item !== row);
+      }
+    }
+    for (const row of rows) {
+      row.button.addEventListener("click", () => select(row.panel.hasAttribute("inert") ? row : null));
+      row.button.parentElement.addEventListener("keydown", (event) => {
+        if (event.key === "Escape" && !row.panel.hasAttribute("inert")) {
+          event.preventDefault();
+          select(null);
+          row.button.focus();
+        }
+      });
+    }
+    const bottom = footer.querySelector(".footer-bottom");
+    if (bottom) {
+      const up = h("button", { type: "button", class: "footer-up" }, en ? "Back to top" : "Πάνω", h("i", { "aria-hidden": "true" }));
+      up.addEventListener("click", () => {
+        d.querySelector("header a[href], header button")?.focus({ preventScroll: true });
+        w.scrollTo({ top: 0, behavior: w.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+      });
+      bottom.append(up);
+    }
+    footer.classList.add("footer-index");
+  }
+
   function start() {
     initFrame();
+    initFooter();
     for (const button of d.querySelectorAll('[data-afd="SaveToggle"]')) saveToggle(button, island(button));
     // Words are fetched at the visitor's first sign of use, so that the first click finds them, and otherwise once the
     // page has loaded and the browser is idle: the Node site has its words in the page, so a first action there never

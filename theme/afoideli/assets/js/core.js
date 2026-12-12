@@ -1119,6 +1119,7 @@
       radiators: "/media/tubes/terre/tubes-terre-terracotta-trasparente-lr-02.webp",
       shading: "/media/mutina/emisferi/ambient-02-17497-z-260608-mutina-0359-2640.webp",
       enclosures: "/img/categories/enclosures-indissima-walk-in.jpg",
+      ...(data.categoryImages || {}),
     };
     const wide = w.matchMedia("(min-width: 851px)");
     const dest = (e) => link(e.href, { "aria-current": current(e.href) }, e.label.replace(/\s*↗$/u, ""));

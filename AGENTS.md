@@ -25,7 +25,7 @@ These instructions apply to work in `OrfeasDelis/afoideli-wp-theme`. The user's 
 - Record technical facts with their source and scope. Preserve the supplier's original value and unit alongside normalization when needed.
 - Unknown information remains unknown. Do not invent specifications, manufacturer codes, GTINs, compatibility, prices, stock, certifications or lead times to fill a design.
 - Keep supplier facts, editorial writing and presentation choices distinguishable. Label fictional design fixtures and prevent their publication.
-- Retain the existing catalogue. Designate pilot collections for review without deleting unrelated content.
+- Preserve the full catalogue source. The user requested a reduced design build with one collection per category. Use `tools/design/pilots.json` and `npm run design:build` to create that separate subset, retaining every product and configuration within the selected collections. Do not silently restore the full catalogue in design previews.
 
 ## WordPress implementation
 

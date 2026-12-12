@@ -73,15 +73,18 @@ Track these independently. A polished preview is not evidence that editing, impo
 | WordPress Admin becomes the catalogue editing workflow | User clarified daily publishing needs | Agreed target, integration pending |
 | Local hosting for Media Library initially | Latest launch discussion | Target, hosting configuration unverified |
 | JSON import and optional MCP use the same catalogue model | Latest automation discussion | Proposed implementation, unbuilt |
-| One flagship per category with additional edge cases as needed | Latest design workflow discussion | Proposed pilot method, selections pending |
+| One collection per category in a reduced design build | User requested removing all other collections from design review | Implemented subset with 13 pilots; enclosures remains pending |
 
 ## Current handoff
 
 - Documentation was added against runtime commit `96fd204cb25aa2f125524f416c656f3b3b153449` on `design/home-navigation`.
 - No production deployment or catalogue migration is recorded. Standalone previews simulate actions and do not prove live email delivery.
 - The current export is a review build with indexing disabled. Do not label it production-ready merely because it installs in WordPress.
-- Proposed field keys, the tile page specification and pilot choices below require validation. They are not existing WordPress meta keys or completed scraper mappings.
-- The next design task is to select a representative collection, complete its page specification and test the layout against a sparse or structurally different example.
+- Proposed field keys and the tile page specification require validation. The pilot choices are active design examples, with supplier verification and final field approval still pending. They are not existing WordPress meta keys or completed scraper mappings.
+- The active design build uses `tools/design/pilots.json`. It keeps 13 collections and all 110 associated product routes, with the enclosures category waiting for its first real collection. Build and restore instructions are in PILOTS.md. The complete export remains unchanged.
+- Use `npm run design:preview` or `npm run design:zip` for the focused design catalogue. The normal `dev` and `zip` commands intentionally still use the full source.
+- Next, refine a selected collection and complete its page specification. Pilot selection does not freeze its fields or verify its supplier facts.
+- Validation for the reduced build: 178 packed routes per language, 1,245 internal links checked per language, 435 preserved interaction datasets per language, and consistent search/enquiry lookups. The PHP 8.3 pack reader and desktop/mobile browser checks in Greek/English passed. Browser checks covered filters, grouped product expansion, Itaca options, saving, search, homepage categories, footer contacts and omitted-route 404s. This does not certify live mail delivery or a new WordPress installation.
 - Before WordPress integration, inspect the current site's collection types, fields, language plugin, media setup and relevant URLs. Their storage structure is still unknown.
 - Before broad imports, create the versioned machine-readable schema from the tested field contract and verify the importer against it. These documents do not implement validation by themselves.
 

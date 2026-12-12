@@ -92,3 +92,9 @@ AFD_ORACLE=http://localhost:3206 AFD_DEV=http://localhost:8881 npx playwright te
 The enquiry's specs need the Node site that sends, `node tools/parity/enquiry-oracle.mjs` (port 3206, its mail caught
 by `tools/smtp-sink.mjs`), as `AFD_ORACLE`, and one worker (`AFD_WORKERS=1`). `pages.spec.mjs` takes about 15 minutes
 on WordPress. The specs answer the picture store's addresses themselves, so they run without it.
+
+## Focused design catalogue
+
+For the current design phase, use `npm run design:preview` or `npm run design:zip` after preparing the full export. These commands create a separate review build with the selected collection in each populated category, preserving all products and configurations within it. Thirteen categories have a pilot; enclosures is still awaiting collection data.
+
+`npm run design:verify` checks the reduced pack against the complete source. The original catalogue is preserved, and normal `npm run dev` / `npm run zip` still use it. See [docs/PILOTS.md](docs/PILOTS.md) for selections, scope and restoration.

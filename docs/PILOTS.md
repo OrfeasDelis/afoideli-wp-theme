@@ -1,27 +1,57 @@
 # Representative collections
 
-Updated 12 December 2026. Use one flagship collection per category as the main design example. Retain the full catalogue and mark the review examples. A single collection may need a second sparse or unusual case to exercise the category's limits.
+Updated 12 December 2026. The user requested one collection per product category in the active design catalogue. The full exported source remains intact. These are working selections from the existing pack, chosen to exercise the layouts, not a declaration that technical facts or final designs have been approved.
 
-The inventory below uses the 14 category IDs and Greek labels in the current exported navigation. It records the current structure and does not settle any future category changes.
+## Active design selection
 
-| Category ID | Current label | Pilot | Additional behaviour to exercise |
+The current export has 14 category IDs. Thirteen have representative collections. Enclosures has no collection data, so its existing category and enquiry page remains available without fabricated products.
+
+| Category ID | Current label | Selected collection ID | Design coverage |
 | --- | --- | --- | --- |
-| `tiles` | Πλακάκια | Florim SensiTerre proposed | Unequal size/finish combinations and special pieces |
-| `sanitary` | Είδη υγιεινής | To select | Installation, dimensions and compatible items |
-| `furniture` | Έπιπλα μπάνιου | To select | Modular or custom dimensions and basin options |
-| `mirrors` | Καθρέπτες | To select | Shape, lighting and dimensions |
-| `enclosures` | Καμπίνες | To select | Adjustable dimensions and opening configuration |
-| `accessories` | Αξεσουάρ | To select | Small product family with shared finishes |
-| `taps` | Μπαταρίες | To select | Installation and finish-specific product codes |
-| `natural-materials` | Φυσικά υλικά | To select | Variation, slab dimensions or source-specific specifications |
-| `parquet` | Παρκέ | To select | Construction, laying system and finish |
-| `wall-panels` | Πάνελ τοίχου | To select | Panel dimensions and matching modules |
-| `kitchens` | Κουζίνες | To select | Configurations with no single fixed size |
-| `wellness` | Wellness | To select | Installation and technical documents |
-| `radiators` | Καλοριφέρ | To select | Dimensions and model-specific technical data |
-| `shading` | Σκίαστρα | To select | Repeated modules and installation relationships |
+| `tiles` | Πλακάκια | `florim-sensiterre` | Colours, surfaces, dimensions, special pieces |
+| `sanitary` | Είδη υγιεινής | `ceramica-cielo-itaca` | Ceramic finishes, product types, configurator |
+| `furniture` | Έπιπλα μπάνιου | `ceramica-cielo-ares` | Cabinet/basin combination, finishes and gallery |
+| `mirrors` | Καθρέπτες | `antonio-lupi-collage` | Image-led collection with sparse structured product data |
+| `enclosures` | Καμπίνες | Pending, no collection in this export | Keep the existing enquiry page; add a real pilot later |
+| `accessories` | Αξεσουάρ | `decor-walther-brownie` | Small product family |
+| `taps` | Μπαταρίες | `fantini-nostromo` | Many products, finishes and product groups |
+| `natural-materials` | Φυσικά υλικά | `euval-matheria` | Colour/material range |
+| `parquet` | Παρκέ | `original-parquet-impregnati` | Wood colours and collection presentation |
+| `wall-panels` | Πάνελ τοίχου | `4design-arch` | Multiple profiles and technical product pages |
+| `kitchens` | Κουζίνες | `scavolini-poetica` | Compositions and door types |
+| `wellness` | Wellness | `effe-yoku` | System and product choices |
+| `radiators` | Καλοριφέρ | `tubes-terre` | Models and colour range |
+| `shading` | Σκίαστρα | `mutina-emisferi` | Modular product and colour range |
 
-These are test needs, not claims about particular supplier products. Check how a revised taxonomy maps to these IDs before changing routes or imports.
+Every collection uses `/collections/<collection-id>` in Greek and `/en/collections/<collection-id>` in English. All 110 product routes belonging to these collections remain available. No finish, dimension, gallery, technical document or configurator dataset is intentionally reduced.
+
+## Build and restore
+
+The selection lives in [tools/design/pilots.json](../tools/design/pilots.json). It is a design-build configuration, not the future WordPress import schema.
+
+1. Start with the complete export in `theme/afoideli/data`, produced by the existing export workflow or recovered from the full theme ZIP. Generated data stays outside Git as before.
+2. Run `npm run design:build`. This writes `.work/design-theme/afoideli` and `.work/design-catalogue-report.json` without modifying the source theme.
+3. Run `npm run design:verify` for relationship, source preservation, search and interaction-data checks.
+4. Run `npm run design:preview` to review the subset locally, or `npm run design:zip` to produce `dist/afoideli-design-pilots-v10.zip` for Local WordPress.
+
+Category listings, populated subcategories, collection grids, related cards, search indexes/cards, enquiry lookup tables and visible counts follow the subset in both languages. Products are retained by their existing collection relationship. The supplier directory and approved supplier band remain intact. Brands without a selected collection show a short empty state. Homepage/menu category photographs use their selected collection where available.
+
+The design build has a separate shortlist key so old full-catalogue selections do not introduce removed products. It does not erase the existing full-catalogue shortlist. Its content version prevents cached full search data from appearing in the reduced build.
+
+To swap a pilot, edit its ID in the configuration and rebuild from the full source. To restore the full catalogue, use the normal `npm run zip` or `npm run dev` with the original source theme. Do not use the already reduced build as the source for another reduction. Theme installation updates the exported snapshot; it does not delete WordPress Admin records, modify the database or import the collections into WordPress.
+
+This review build remains `noindex`. It is not a production catalogue removal or a live URL migration. All other design and WordPress integration milestones remain separate.
+
+## Implementation notes
+
+| Field | Role and source | Editing / missing behaviour |
+| --- | --- | --- |
+| `categories.<category-id>` in the design configuration | One existing exported collection ID per category | Change in Git and rebuild; `null` retains the empty category. A missing or mismatched ID fails the build |
+| `FrameNav.menu.categoryImages` in generated shell data | Category image URLs derived from the chosen collection cards | Generated during the build; the menu falls back to existing category art when absent |
+| `manifest.version` | Content hash version for cache separation | Generated, optional for existing full packs |
+| `manifest.catalogue` | Design selection and original file checksums | Generated provenance; never treated as product facts |
+
+There is no new WordPress Admin control in this change. During the future catalogue integration, a collection selector can use the same category/collection relationship. Its storage mapping remains unbuilt. This reduction changes design visibility only, with no new scraping fields or supplier claims.
 
 ## Selecting a pilot
 

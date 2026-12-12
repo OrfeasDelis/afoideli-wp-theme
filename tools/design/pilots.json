@@ -1,0 +1,19 @@
+{
+  "format": 1,
+  "categories": {
+    "tiles": "florim-sensiterre",
+    "sanitary": "ceramica-cielo-itaca",
+    "furniture": "ceramica-cielo-ares",
+    "mirrors": "antonio-lupi-collage",
+    "enclosures": null,
+    "accessories": "decor-walther-brownie",
+    "taps": "fantini-nostromo",
+    "natural-materials": "euval-matheria",
+    "parquet": "original-parquet-impregnati",
+    "wall-panels": "4design-arch",
+    "kitchens": "scavolini-poetica",
+    "wellness": "effe-yoku",
+    "radiators": "tubes-terre",
+    "shading": "mutina-emisferi"
+  }
+}

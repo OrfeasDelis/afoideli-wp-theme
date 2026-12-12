@@ -158,6 +158,7 @@ function afoideli_manifest() {
 		'commit'    => isset( $site['commit'] ) && is_string( $site['commit'] ) ? $site['commit'] : '',
 		'repo'      => isset( $site['repo'] ) && is_string( $site['repo'] ) ? $site['repo'] : '',
 		'stage'     => isset( $site['stage'] ) && is_string( $site['stage'] ) ? $site['stage'] : 'review',
+		'version'   => isset( $data['version'] ) && is_string( $data['version'] ) && preg_match( '/^[a-z0-9-]{1,64}$/', $data['version'] ) ? $data['version'] : '',
 		'built'     => isset( $data['built'] ) && is_string( $data['built'] ) ? $data['built'] : '',
 		'mediaBase' => $media,
 		'langs'     => $langs,
@@ -193,12 +194,13 @@ function afoideli_manifest_value( $name, $default = '' ) {
 }
 
 /**
- * The pack's version for the scripts and for file addresses: the first 8 characters of the site's commit.
+ * The pack's content version, falling back to the source commit for existing full exports.
  *
  * @return string
  */
 function afoideli_version() {
-	return substr( (string) afoideli_manifest_value( 'commit', '' ), 0, 8 );
+	$version = (string) afoideli_manifest_value( 'version', '' );
+	return '' !== $version ? $version : substr( (string) afoideli_manifest_value( 'commit', '' ), 0, 8 );
 }
 
 /**

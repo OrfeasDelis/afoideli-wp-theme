@@ -24,7 +24,11 @@
     "wp:fixture": "node tools/wp/fixture.mjs",
     "zip": "node tools/zip.mjs",
     "behaviour": "node tools/parity/behaviour/run.mjs",
-    "dev": "node tools/dev/serve.mjs"
+    "dev": "node tools/dev/serve.mjs",
+    "design:build": "node tools/design/catalogue.mjs",
+    "design:preview": "npm run design:build && node tools/dev/serve.mjs --theme=.work/design-theme/afoideli",
+    "design:zip": "npm run design:build && node tools/zip.mjs --src=.work/design-theme/afoideli --out=dist/afoideli-design-pilots-v10.zip",
+    "design:verify": "node tools/design/verify.mjs"
   },
   "dependencies": {
     "esbuild": "0.28.2",

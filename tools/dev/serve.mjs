@@ -8,7 +8,7 @@
 // trailing slash answers 301 to the slash form; a path of redirects.json answers 301; an unknown key answers
 // /__not-found with status 404. data/search-cards-<lang>.json comes from .work/dev when the pack has none.
 //
-//   node tools/dev/serve.mjs [--port=3205]
+//   node tools/dev/serve.mjs [--port=3205] [--theme=theme/afoideli]
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
@@ -16,7 +16,7 @@ import zlib from "node:zlib";
 import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
-const THEME = path.join(ROOT, "theme", "afoideli");
+const THEME = path.resolve(ROOT, process.argv.find((a) => a.startsWith("--theme="))?.slice(8) ?? "theme/afoideli");
 const DATA = path.join(THEME, "data");
 /** The stand-in for the cards the exporter does not make yet (tools/dev/search-cards.mjs), served when the pack has none. */
 const STAND_IN = path.join(ROOT, ".work", "dev");
@@ -125,7 +125,7 @@ function page(record, lang, ctx) {
     media: manifest.mediaBase,
     slash: true,
     data: `${ctx.theme}/data`,
-    version: manifest.site.commit.slice(0, 8),
+    version: manifest.version ?? manifest.site.commit.slice(0, 8),
     stage: manifest.site.stage,
     key: record.key,
     contacts: readJson(path.join(DATA, `shell-${lang}.json`)).EnquirySiteProvider?.value?.contacts,

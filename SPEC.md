@@ -1,5 +1,7 @@
 # afoideli-wp-theme: the contract
 
+This specification describes the existing exported-pack runtime. The current design workflow and planned WordPress catalogue editing integration are documented in [docs/WORKFLOW.md](docs/WORKFLOW.md). That planned integration is not implemented by this specification. Approved design changes can differ from the original visual reference while retaining the applicable runtime contracts.
+
 This repository turns a build of the Afoi Deli website (`OrfeasDelis/afoideli-web`, a Next.js application) into a
 WordPress theme. WordPress is a second place the same site is served from: every page's content is exported
 ready-made from the Node site, so it matches by construction, and the theme adds what WordPress needs around it

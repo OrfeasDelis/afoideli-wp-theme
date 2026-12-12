@@ -1093,8 +1093,6 @@
   /** The menu panel, drawn after the header while open (OpenMenuPanel). Returns { close, returnFocusTo }. */
   function menuPanel(header, data, onClose, panelId, fromTouch) {
     const mediaQuery = w.matchMedia(COLLAPSE_QUERY);
-    let mobile = mediaQuery.matches;
-    const openGroups = new Set();
     const current = (href) => (SITE_PATH !== null && href === SITE_PATH ? "page" : null);
     const link = (href, attributes, ...children) => h("a", { ...attributes, href: url(href) }, ...children);
 
@@ -1106,99 +1104,75 @@
         navigate(target);
       },
     });
-    const categoryCount = data.columns.reduce((total, column) => total + column.length, 0);
-    const views = [];
+    const english = LANG === "en";
+    const groups = data.columns.flat();
+    const bathroom = ["sanitary", "taps", "furniture", "mirrors", "enclosures", "accessories", "radiators"];
+    const surfaces = ["natural-materials", "parquet", "wall-panels", "shading"];
+    const sections = [
+      [english ? "Tiles by look" : "Πλακάκια ανά όψη", ["tiles"]],
+      [english ? "Bathroom" : "Μπάνιο", bathroom],
+      [english ? "Materials & surfaces" : "Υλικά & επιφάνειες", surfaces],
+    ];
+    const known = new Set(sections.flatMap(([, ids]) => ids));
+    const other = groups.filter(group => !known.has(group.id));
+    const entryLink = entry => link(entry.href, { "aria-current": current(entry.href) }, entry.label.replace(/\s*↗$/u, ""));
+    const caption = title => h("h2", { class: "kicker" }, title);
 
-    function groupView(group) {
-      const details = h("details", { class: group.title.href === SITE_PATH ? "menu-col is-current" : "menu-col" });
-      const summary = h("summary", {}, link(group.title.href, { "aria-current": current(group.title.href) }, group.title.label), plus());
-      details.append(summary);
-      for (const entry of group.links) {
-        details.append(
-          h(
-            "div",
-            { class: entry.href === SITE_PATH ? "menu-row is-current" : "menu-row" },
-            link(entry.href, { "aria-current": current(entry.href) }, h("span", {}, entry.label), entry.meta === undefined ? null : h("small", {}, entry.meta)),
-          ),
-        );
-      }
-      const view = { group, details, summary, openRow: null };
-      summary.addEventListener("click", (event) => {
-        const onLink = event.target instanceof Element && event.target.closest("a") !== null;
-        if (mobile) {
-          event.preventDefault();
-          if (!openGroups.delete(group.id)) openGroups.add(group.id);
-          applyGroup(view);
-        } else if (!onLink) {
-          event.preventDefault();
-        }
+    function category(group) {
+      const row = h("div", { class: "nav-title" }, entryLink(group.title));
+      const block = h("div", { class: "nav-category" }, row);
+      if (!group.links.length) return block;
+      const children = h("div", { class: "nav-children", id: panelId + "-" + group.id }, group.links.map(entryLink));
+      const toggle = h("button", {
+        type: "button", "aria-controls": children.id, "aria-expanded": "false",
+        "aria-label": (english ? "Subcategories of " : "Υποκατηγορίες · ") + group.title.label,
+      }, plus());
+      toggle.addEventListener("click", () => {
+        setFlag(toggle, "aria-expanded", toggle.getAttribute("aria-expanded") !== "true");
       });
-      views.push(view);
-      applyGroup(view);
-      return details;
+      row.append(toggle);
+      block.append(children);
+      return block;
     }
-
-    function applyGroup(view) {
-      const open = mobile ? openGroups.has(view.group.id) : true;
-      if (open !== view.details.hasAttribute("open")) view.details.open = open;
-      if (mobile && view.openRow === null) {
-        view.openRow = h("div", { class: "menu-row" }, link(view.group.title.href, {}, h("span", {}, withGo(String(t("site.shell.openCategory", { name: view.group.title.label }))))));
-        view.summary.after(view.openRow);
-      } else if (!mobile && view.openRow !== null) {
-        view.openRow.remove();
-        view.openRow = null;
-      }
+    const columns = sections.map(([title, ids], index) => {
+      const items = ids.map(id => groups.find(group => group.id === id)).filter(Boolean);
+      return h("div", { class: "nav-stack" }, items.length ? caption(title) : null, items.map(category));
+    });
+    if (other.length) columns[2].append(caption(english ? "Kitchen & wellness" : "Κουζίνα & wellness"), ...other.map(category));
+    const products = h("div", { class: "nav-products", id: panelId + "-products" }, columns);
+    const explore = h("div", { class: "nav-explore", id: panelId + "-explore" },
+      caption(english ? "Explore" : "Ανακαλύψτε"), data.library.links.map(entryLink),
+      data.spaces.links.length ? caption(data.spaces.title) : null, data.spaces.links.map(entryLink),
+      caption(data.showrooms.title), data.showrooms.links.map(entryLink),
+      h("div", { class: "nav-enquiry" }, entryLink(data.enquiry)));
+    const switches = h("div", { class: "nav-switches", role: "group", "aria-label": t("site.shell.menuLabel") });
+    const body = h("div", { class: "nav-body" }, products, explore);
+    for (const [section, title] of [[products, english ? "Products" : "Προϊόντα"], [explore, english ? "Explore" : "Ανακαλύψτε"]]) {
+      const button = h("button", { type: "button", "aria-controls": section.id, "aria-pressed": String(section === products) }, title);
+      button.addEventListener("click", () => {
+        for (const item of switches.children) setFlag(item, "aria-pressed", item === button);
+        body.classList.toggle("show-explore", section === explore);
+        panel.scrollTop = 0;
+      });
+      switches.append(button);
     }
-
-    const closeButton = h("button", { type: "button", class: "hbtn" }, `${t("ds.close")} `, plus());
-    const library = h(
-      "div",
-      { class: "menu-lib" },
-      h("p", { class: "kicker" }, data.library.title),
-      data.library.links.map((entry) => link(entry.href, { "aria-current": current(entry.href) }, entry.label)),
-      data.spaces.links.length > 0
-        ? h("div", { class: "sub" }, h("p", { class: "kicker" }, data.spaces.title), data.spaces.links.map((entry) => link(entry.href, { "aria-current": current(entry.href) }, withGo(entry.label))))
-        : null,
-      h("div", { class: "sub" }, h("p", { class: "kicker" }, data.showrooms.title), data.showrooms.links.map((entry) => link(entry.href, { "aria-current": current(entry.href) }, withGo(entry.label)))),
-      h("div", { class: "sub" }, link(data.enquiry.href, {}, withGo(data.enquiry.label))),
-    );
+    const closeButton = h("button", { type: "button", class: "hbtn" }, t("ds.close"), plus());
     const scrim = h("div", { class: "panel-scrim", "aria-hidden": "true" });
-    const panel = h(
-      "div",
-      { id: panelId, class: "menu-panel", role: "dialog", "aria-modal": "true", "aria-label": t("site.shell.menuLabel") },
-      h(
-        "div",
-        { class: "menu-panel-in" },
-        h("div", { class: "menu-search" }, search.root),
-        h(
-          "div",
-          { class: "menu-top" },
-          link(data.allProducts.href, { class: "editorial-link" }, data.allProducts.label, " ", go()),
-          h("span", { class: "kicker" }, t("site.shell.categoriesCount", { count: categoryCount })),
-          closeButton,
-        ),
-        h("div", { class: "menu-cols" }, data.columns.map((groups) => h("div", { class: "fb-menu-stack" }, groups.map(groupView))), library),
-      ),
-    );
-
+    const panel = h("div", { id: panelId, class: "menu-panel", role: "dialog", "aria-modal": "true", "aria-label": t("site.shell.menuLabel") },
+      h("div", { class: "menu-panel-in" },
+        h("div", { class: "menu-top" }, entryLink(data.allProducts), closeButton),
+        h("div", { class: "menu-search" }, search.root), switches, body));
     scrim.addEventListener("click", onClose);
     closeButton.addEventListener("click", onClose);
-    // A followed link closes the panel, also to the page the visitor is on; an accordion's summary link is inert.
-    panel.addEventListener("click", (event) => {
-      const target = event.target instanceof Element ? event.target.closest("a[href]") : null;
-      if (target !== null && !(mobile && target.closest("summary") !== null)) onClose();
+    panel.addEventListener("click", event => {
+      if (event.target instanceof Element && event.target.closest("a[href]") && !event.defaultPrevented) onClose();
     });
-    const onMedia = () => {
-      mobile = mediaQuery.matches;
-      for (const view of views) applyGroup(view);
-    };
-    if (typeof mediaQuery.addEventListener === "function") mediaQuery.addEventListener("change", onMedia);
 
     header.after(scrim, panel);
     const removeLayer = escapeLayer(panel, onClose);
     const entrance = setTimeout(() => panel.classList.add("open"), ENTRANCE_DELAY_MS);
     // A tap opens browsing without inviting the soft keyboard. Keyboard users still land in search.
-    focusInside(panel, mobile && fromTouch ? panel.querySelector(".menu-top a") : null);
+    focusInside(panel, mediaQuery.matches && !fromTouch ? search.input : panel.querySelector(".menu-top a"));
     d.body.classList.add("panel-open");
     const onKeyDown = (event) => {
       if (event.key === "Tab") trapTab(event, panel);
@@ -1211,7 +1185,6 @@
         clearTimeout(entrance);
         removeLayer();
         d.removeEventListener("keydown", onKeyDown);
-        if (typeof mediaQuery.removeEventListener === "function") mediaQuery.removeEventListener("change", onMedia);
         search.destroy();
         scrim.remove();
         panel.remove();

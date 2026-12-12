@@ -1,0 +1,85 @@
+/* Menu structure is shared by the Greek and English catalogues. */
+.panel-scrim { background: rgb(26 23 19 / 42%); }
+.menu-panel {
+  background: var(--paper2);
+  border: none;
+  overscroll-behavior: contain;
+  transform: translateY(-18px);
+}
+.menu-panel-in { padding-block: 0 32px; }
+.menu-panel .menu-top {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--paper2);
+  padding-block: 8px;
+  margin-bottom: 24px;
+}
+.menu-panel a { text-decoration: none; color: inherit; }
+.menu-panel a[aria-current=page], .menu-panel a:hover { text-decoration: underline; text-underline-offset: .24em; }
+.menu-top a, .nav-enquiry a {
+  display: inline-flex;
+  align-items: center;
+  font-size: 15px;
+  font-weight: 600;
+  min-height: 44px;
+  gap: 12px;
+}
+.menu-top a::after, .nav-enquiry a::after {
+  content: "";
+  width: 11px;
+  height: 11px;
+  background: currentColor;
+  clip-path: polygon(0 0,100% 0,100% 100%,88% 100%,88% 21%,9% 100%,0 91%,79% 12%,0 12%);
+}
+.menu-top .xplus { transform: rotate(45deg); }
+.nav-body, .nav-products { display: grid; gap: clamp(24px, 3.5vw, 64px); }
+.nav-body { grid-template-columns: 3fr 1fr; }
+.nav-products { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.nav-body .kicker { margin: 0 0 12px; color: #665f54; font-size: 12px; font-weight: 600; }
+.nav-body * + .kicker { margin-top: 26px; }
+.nav-explore { border-left: 1px solid var(--line); padding-left: var(--g); }
+.nav-explore > a, .nav-children a { display: flex; align-items: center; min-height: 32px; font-size: 15px; }
+.nav-title { display: flex; align-items: center; border-bottom: 1px solid var(--line); }
+.nav-title a { flex: 1; padding-block: 10px; font-size: clamp(17px, 1.4vw, 22px); line-height: 1.3; letter-spacing: -.025em; }
+.nav-children { padding: 6px 0; color: #524d44; }
+.nav-enquiry { margin-top: 18px; border-top: 1px solid var(--line); }
+.nav-switches, .nav-title button { display: none; }
+.menu-panel :is(button,a,input) { scroll-margin-block: 74px 12px; }
+.menu-panel :is(button,a):focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+@media (max-width: 1050px) {
+  .menu-panel .menu-top { margin-bottom: 10px; border: 0; }
+  .menu-panel .menu-search { margin-bottom: 14px; }
+  .menu-search input#panel-search { padding: 12px; font-size: 16px; background: var(--paper); border: none; }
+  .menu-search .header-picks a { min-height: 44px; overflow-wrap: anywhere; }
+  .nav-switches { display: grid; grid-template-columns: 1fr 1fr; margin-bottom: 22px; }
+  .nav-switches button, .nav-title button {
+    background: transparent;
+    font: inherit;
+    font-size: 16px;
+    color: inherit;
+    cursor: pointer;
+    min-height: 46px;
+    border: 0;
+  }
+  .nav-switches button { color: #655f55; border-bottom: 1px solid var(--line); }
+  .nav-switches button[aria-pressed=true] { border-bottom: 2px solid; color: var(--ink); font-weight: 600; }
+  .nav-body, .nav-products { display: block; }
+  .nav-body:not(.show-explore) .nav-explore, .nav-body.show-explore .nav-products { display: none; }
+  .nav-explore { padding: 0; border: none; }
+  .nav-stack + .nav-stack { margin-top: 24px; }
+  .nav-body .kicker { margin-bottom: 4px; }
+  .nav-title a, .nav-explore > a { display: flex; align-items: center; min-height: 50px; font-size: 19px; }
+  .nav-title button { display: grid; place-items: center; width: 48px; font-size: 24px; }
+  .nav-title .xplus { transition: transform .2s; }
+  .nav-title button[aria-expanded=true] .xplus { transform: rotate(45deg); }
+  .nav-title:has([aria-expanded=false]) + .nav-children { display: none; }
+  .nav-children a { padding-inline: 14px; min-height: 44px; font-size: 16px; }
+  .nav-explore > a { border-bottom: 1px solid var(--line); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .menu-panel, .nav-title .xplus { transition: none; }
+}
+/* The dialog provides its own close button. Keep the header's layout stable. */
+.panel-open .header-cluster { visibility: hidden; }
+.nav-switches button, .nav-title button { -webkit-tap-highlight-color: transparent; }

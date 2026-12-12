@@ -47,16 +47,59 @@
     });
   }
 
+  // Each panel remembers its preferred card size at the current responsive breakpoint.
+  function initSizes(group, panels) {
+    const area = group.closest("#categories");
+    const title = area?.querySelector("h2");
+    const shell = area?.querySelector(".shell");
+    if (!title || !shell) return () => {};
+    const en = d.documentElement.lang.startsWith("en");
+    const { h } = AFD.ui;
+    const control = (label) => h("button", { type: "button", "aria-label": label, title: label });
+    const larger = control(en ? "Larger cards" : "Μεγαλύτερες κάρτες");
+    const smaller = control(en ? "Smaller cards" : "Μικρότερες κάρτες");
+    const status = h("span", { class: "sr-only", role: "status" });
+    group.after(h("div", { class: "sizes", role: "group", "aria-label": en ? "Card size" : "Μέγεθος καρτών" }, larger, smaller, status));
+    const prefs = new Map();
+    function resize(step = 0) {
+      const panel = panels().find((p) => !p.hidden);
+      const grid = panel?.querySelector(".fb-home-grid");
+      if (!grid || !grid.children.length) return;
+      const rooms = panel === panels()[1];
+      const heading = rooms ? (en ? "Spaces" : "Χώροι") : en ? "Categories" : "Κατηγορίες";
+      if (title.textContent !== heading) title.textContent = heading;
+      const max = Math.min(7, grid.children.length, Math.max(2, Math.floor((grid.clientWidth + 10) / 175)));
+      const min = max <= 2 ? 1 : 2;
+      const key = panel.id + ":" + max;
+      const cols = Math.max(min, Math.min(max, (prefs.get(key) ?? max) + step));
+      if (step) {
+        prefs.set(key, cols);
+        status.textContent = (en ? "Columns: " : "Στήλες: ") + cols;
+      }
+      grid.style.setProperty("--cols", String(cols));
+      larger.setAttribute("aria-disabled", String(cols === min));
+      smaller.setAttribute("aria-disabled", String(cols === max));
+    }
+    larger.addEventListener("click", () => resize(-1));
+    smaller.addEventListener("click", () => resize(1));
+    if (w.ResizeObserver) new ResizeObserver(() => resize()).observe(shell);
+    else w.addEventListener("resize", () => resize());
+    resize();
+    return resize;
+  }
+
   // The two ways in: the radio group shows the tiles its chosen option controls.
   function initBrowse(group) {
     const panels = () =>
       Array.from(group.querySelectorAll('[role="radio"]'))
         .map((radio) => d.getElementById(radio.getAttribute("aria-controls") || ""))
         .filter((panel) => panel !== null);
+    const resize = initSizes(group, panels);
     AFD.ui.radioGroup(group, {
       onChange(radio) {
         const shown = radio.getAttribute("aria-controls");
         for (const panel of panels()) panel.hidden = panel.id !== shown;
+        resize();
       },
     });
   }

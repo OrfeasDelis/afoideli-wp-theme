@@ -137,6 +137,7 @@ function page(record, lang, ctx) {
     '<meta name="viewport" content="width=device-width, initial-scale=1"/>',
     `<title>${escapeHtml(record.head.title)}</title>`,
     ...sheets.map((sheet) => `<link rel="stylesheet" href="${ctx.theme}/${sheet.file}"/>`),
+    ...(record.key === "/" ? [`<link rel="stylesheet" href="${ctx.theme}/assets/css/home.css"/>`] : []),
     "</head><body>",
     render(fragment(record.pre), ctx, record),
     render(record.main, ctx, record),

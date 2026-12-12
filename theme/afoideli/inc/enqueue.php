@@ -129,6 +129,10 @@ function afoideli_enqueue() {
 		}
 	}
 
+	if ( null !== $record && '/' === $record['key'] ) {
+		wp_enqueue_style( 'afoideli-home', $uri . '/assets/css/home.css', $handles, afoideli_asset_version( 'assets/css/home.css' ) );
+	}
+
 	if ( 'wp' === afoideli_page_kind() && is_file( $dir . '/assets/css/wp-content.css' ) ) {
 		wp_enqueue_style( 'afoideli-wp-content', $uri . '/assets/css/wp-content.css', $handles, afoideli_asset_version( 'assets/css/wp-content.css' ) );
 	}

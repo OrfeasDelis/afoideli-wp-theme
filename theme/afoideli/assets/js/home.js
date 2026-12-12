@@ -166,7 +166,92 @@
     });
   }
 
+  // Preserve the pack's original sections as a no-script fallback.
+  function initVisit() {
+    const services = d.querySelector(".fb-home-services");
+    const stores = d.querySelector(".fb-home-showrooms");
+    if (!services || !stores) return;
+    const entries = [...services.querySelectorAll("article")];
+    const locations = [...stores.querySelectorAll(".home-showroom-grid > a")];
+    if (
+      !entries.length ||
+      !locations.length ||
+      locations.some((a) => !a.querySelector("img") || !a.querySelector("h3") || !a.querySelector("p"))
+    )
+      return;
+    const { h } = AFD.ui;
+    const en = d.documentElement.lang.startsWith("en");
+    const copy = en
+      ? [
+          "Tell us how you use the space, what the project requires and your budget. We’ll help you choose surfaces and fittings.",
+          "Compare colours, textures and finishes side by side in natural light. Bring samples of other materials you’ve chosen for the project.",
+          "We check dimensions, product codes and compatibility with you so your team has clear specifications.",
+          "We coordinate orders and deliveries with you and your construction team.",
+        ]
+      : [
+          "Συζητάμε τη χρήση του χώρου, τις τεχνικές απαιτήσεις και τον προϋπολογισμό σας. Στη συνέχεια επιλέγουμε μαζί επιφάνειες και εξοπλισμό.",
+          "Συγκρίνετε χρώματα, υφές και φινιρίσματα δίπλα δίπλα, σε πραγματικό φως. Φέρτε μαζί σας δείγματα από τα υπόλοιπα υλικά του έργου.",
+          "Ελέγχουμε μαζί σας διαστάσεις, κωδικούς και συμβατότητα, ώστε η ομάδα του έργου να έχει σαφείς προδιαγραφές.",
+          "Συντονίζουμε την παραγγελία και τις παραδόσεις με εσάς και την ομάδα που έχει αναλάβει την κατασκευή.",
+        ];
+    const serviceList = h("div", { class: "service-list" });
+    const rows = [];
+    entries.forEach((entry, index) => {
+      const id = "afd-service-" + index;
+      const button = h(
+        "button",
+        { type: "button", "aria-controls": id, "aria-expanded": String(index === 0) },
+        h("small", {}, String(index + 1).padStart(2, "0")),
+        h("span", {}, entry.querySelector("h3")?.textContent),
+        h("i", { "aria-hidden": "true" }),
+      );
+      const answer = h(
+        "div",
+        { id, class: "answer", inert: index !== 0 },
+        h("div", {}, h("p", {}, copy[index] || entry.querySelector("p")?.textContent)),
+      );
+      rows.push({ button, answer });
+      button.addEventListener("click", () => {
+        const open = button.getAttribute("aria-expanded") !== "true";
+        for (const row of rows) {
+          const selected = open && row.button === button;
+          row.button.setAttribute("aria-expanded", String(selected));
+          row.answer.toggleAttribute("inert", !selected);
+        }
+      });
+      serviceList.append(h("div", {}, button, answer));
+    });
+    const cards = locations.map((a) => {
+      const name = a.querySelector("h3");
+      const image = a.querySelector("img");
+      const address = a.querySelector("p");
+      const href = a.getAttribute("href");
+      const book = en ? "Book an appointment" : "Κλείστε ραντεβού";
+      image.alt = "";
+      return h(
+        "article",
+        {},
+        h("a", { class: "store", href }, h("div", { class: "shot" }, image), name),
+        address,
+        h("a", { class: "book", href: href.split("#")[0] + "#enquiry", "aria-label": book + " · " + name.textContent }, book),
+      );
+    });
+    const section = h(
+      "section",
+      { class: "visit" },
+      h(
+        "div",
+        { class: "shell visit-grid" },
+        h("div", { class: "service-index" }, h("h2", { id: "home-services-title" }, en ? "Services" : "Υπηρεσίες"), serviceList),
+        h("div", { class: "destinations" }, h("h2", { id: "home-showrooms-title" }, "Showrooms"), h("div", { class: "locations" }, cards)),
+      ),
+    );
+    services.replaceWith(section);
+    stores.remove();
+  }
+
   function start() {
+    initVisit();
     for (const section of d.querySelectorAll('[data-afd="Hero"]')) initHero(section);
     for (const group of d.querySelectorAll('[data-afd="HomeBrowse"]')) initBrowse(group);
     for (const root of d.querySelectorAll('[data-afd="BrandLine"]')) initBrandLine(root);

@@ -962,7 +962,6 @@
   // The header (components/shell/Header) and the menu panel (components/shell/MenuPanel), which share whether the menu
   // is open (FrameNav).
 
-  const COLLAPSE_QUERY = "(max-width: 1050px)";
   const ENTRANCE_DELAY_MS = 10;
 
   function initFrame() {
@@ -1092,7 +1091,6 @@
 
   /** The menu panel, drawn after the header while open (OpenMenuPanel). Returns { close, returnFocusTo }. */
   function menuPanel(header, data, onClose, panelId, fromTouch) {
-    const mediaQuery = w.matchMedia(COLLAPSE_QUERY);
     const current = (href) => (SITE_PATH !== null && href === SITE_PATH ? "page" : null);
     const link = (href, attributes, ...children) => h("a", { ...attributes, href: url(href) }, ...children);
 
@@ -1104,75 +1102,171 @@
         navigate(target);
       },
     });
-    const english = LANG === "en";
+    const en = LANG === "en";
     const groups = data.columns.flat();
-    const bathroom = ["sanitary", "taps", "furniture", "mirrors", "enclosures", "accessories", "radiators"];
-    const surfaces = ["natural-materials", "parquet", "wall-panels", "shading"];
-    const sections = [
-      [english ? "Tiles by look" : "Πλακάκια ανά όψη", ["tiles"]],
-      [english ? "Bathroom" : "Μπάνιο", bathroom],
-      [english ? "Materials & surfaces" : "Υλικά & επιφάνειες", surfaces],
-    ];
-    const known = new Set(sections.flatMap(([, ids]) => ids));
-    const other = groups.filter(group => !known.has(group.id));
-    const entryLink = entry => link(entry.href, { "aria-current": current(entry.href) }, entry.label.replace(/\s*↗$/u, ""));
-    const caption = title => h("h2", { class: "kicker" }, title);
-
-    function category(group) {
-      const row = h("div", { class: "nav-title" }, entryLink(group.title));
-      const block = h("div", { class: "nav-category" }, row);
-      if (!group.links.length) return block;
-      const children = h("div", { class: "nav-children", id: panelId + "-" + group.id }, group.links.map(entryLink));
-      const toggle = h("button", {
-        type: "button", "aria-controls": children.id, "aria-expanded": "false",
-        "aria-label": (english ? "Subcategories of " : "Υποκατηγορίες · ") + group.title.label,
-      }, plus());
-      toggle.addEventListener("click", () => {
-        setFlag(toggle, "aria-expanded", toggle.getAttribute("aria-expanded") !== "true");
-      });
-      row.append(toggle);
-      block.append(children);
+    // Load only the pictured category, from the theme's configured media store.
+    const sources = {
+      tiles: "/media/wow-design/abbey-stone/1-2.webp",
+      sanitary: "/media/ceramica-cielo/enjoy/20260224-8616-enjoy-collection-img-2.webp",
+      furniture: "/media/ceramica-cielo/ares/20260612-9315-ares-vert-3.webp",
+      mirrors: "/media/antonio-lupi/collage/collage-opening-1607350168917-home-page.webp",
+      accessories: "/media/decor-walther/brownie/brownie-sbg-1-06.webp",
+      taps: "/media/treemme/aurelia/aurelia-ambient-02.webp",
+      "natural-materials": "/media/euval/matheria/83-10-koren-still.webp",
+      parquet: "/media/original-parquet/impregnati/tintonocemiele-ambientazione.webp",
+      "wall-panels": "/media/4design/arch/arch-copertina-arch-new.webp",
+      kitchens: "/media/scavolini/poetica/card.webp",
+      wellness: "/media/effe/yoku/sh-gallery-1.webp",
+      radiators: "/media/tubes/terre/tubes-terre-terracotta-trasparente-lr-02.webp",
+      shading: "/media/mutina/emisferi/ambient-02-17497-z-260608-mutina-0359-2640.webp",
+      enclosures: "/img/categories/enclosures-indissima-walk-in.jpg",
+    };
+    const wide = w.matchMedia("(min-width: 851px)");
+    const dest = (e) => link(e.href, { "aria-current": current(e.href) }, e.label.replace(/\s*↗$/u, ""));
+    const make = (c, ...nodes) => h("div", { class: c }, ...nodes);
+    const button = (label, fn) => {
+      const b = h("button", { type: "button" }, label);
+      b.onclick = fn;
+      return b;
+    };
+    const scrim = make("panel-scrim");
+    scrim.setAttribute("aria-hidden", "true");
+    const close = button(en ? "Close" : "Κλείσιμο", onClose);
+    close.className = "exit";
+    const shade = h("img", { alt: "" }),
+      caption = h("span", {}),
+      picture = h("a", { class: "still" }, shade, caption);
+    const list = make("directory"),
+      body = make("spread", list, picture);
+    let last, selection;
+    shade.onerror = () => {
+      shade.hidden = true;
+    };
+    shade.onload = () => {
+      shade.hidden = false;
+    };
+    function show(key, e) {
+      if (!e || last === key) return;
+      last = key;
+      selection = e;
+      if (wide.matches && sources[key]) shade.src = media(sources[key]);
+      shade.hidden = !sources[key];
+      caption.textContent = e.label;
+      picture.href = url(e.href);
+      if (wide.matches && !matchMedia("(prefers-reduced-motion: reduce)").matches)
+        shade.animate([{ opacity: 0.55 }, { opacity: 1 }], { duration: 280 });
+      list.querySelectorAll(".line").forEach((row) => row.classList.toggle("chosen", row.dataset.key === key));
+    }
+    function row(e, key, g) {
+      const a = dest(e),
+        r = make("line", a);
+      r.dataset.key = key;
+      const block = make("branch", r);
+      block.onmouseenter = block.onfocusin = () => show(key, e);
+      if (g?.links.length) {
+        const inner = make("fold-inner", make("choices", ...g.links.map(dest)));
+        const fold = make("fold", inner);
+        fold.id = "options-" + key;
+        fold.setAttribute("inert", "");
+        const more = button("", () => {
+          const open = fold.hasAttribute("inert");
+          more.setAttribute("aria-expanded", String(open));
+          fold.toggleAttribute("inert", !open);
+          show(key, e);
+        });
+        more.setAttribute("aria-label", (en ? "Subcategories · " : "Υποκατηγορίες · ") + e.label);
+        more.setAttribute("aria-controls", fold.id);
+        more.setAttribute("aria-expanded", "false");
+        fold.addEventListener("keydown", (ev) => {
+          if (ev.key === "Escape") {
+            ev.preventDefault();
+            more.focus();
+            more.click();
+          }
+        });
+        r.append(more);
+        block.append(fold);
+      }
       return block;
     }
-    const columns = sections.map(([title, ids], index) => {
-      const items = ids.map(id => groups.find(group => group.id === id)).filter(Boolean);
-      return h("div", { class: "nav-stack" }, items.length ? caption(title) : null, items.map(category));
-    });
-    if (other.length) columns[2].append(caption(english ? "Kitchen & wellness" : "Κουζίνα & wellness"), ...other.map(category));
-    const products = h("div", { class: "nav-products", id: panelId + "-products" }, columns);
-    const explore = h("div", { class: "nav-explore", id: panelId + "-explore" },
-      caption(english ? "Explore" : "Ανακαλύψτε"), data.library.links.map(entryLink),
-      data.spaces.links.length ? caption(data.spaces.title) : null, data.spaces.links.map(entryLink),
-      caption(data.showrooms.title), data.showrooms.links.map(entryLink),
-      h("div", { class: "nav-enquiry" }, entryLink(data.enquiry)));
-    const switches = h("div", { class: "nav-switches", role: "group", "aria-label": t("site.shell.menuLabel") });
-    const body = h("div", { class: "nav-body" }, products, explore);
-    for (const [section, title] of [[products, english ? "Products" : "Προϊόντα"], [explore, english ? "Explore" : "Ανακαλύψτε"]]) {
-      const button = h("button", { type: "button", "aria-controls": section.id, "aria-pressed": String(section === products) }, title);
-      button.addEventListener("click", () => {
-        for (const item of switches.children) setFlag(item, "aria-pressed", item === button);
-        body.classList.toggle("show-explore", section === explore);
-        panel.scrollTop = 0;
-      });
-      switches.append(button);
+    const col = (label, rows) => make("column", h("h2", {}, label), ...rows);
+    const group = (title, ids) =>
+      col(
+        title,
+        ids
+          .map((id) => groups.find((g) => g.id === id))
+          .filter(Boolean)
+          .map((g) => row(g.title, g.id, g)),
+      );
+    const products = button(en ? "Products" : "Προϊόντα", () => draw(0)),
+      rooms = button(en ? "Spaces" : "Χώροι", () => draw(1)),
+      info = button(en ? "More" : "Περισσότερα", () => draw(2));
+    close.setAttribute("aria-label", en ? "Close" : "Κλείσιμο");
+    const top = make("top", products, rooms, info, ...data.library.links.map(dest), close);
+    const bottom = make("below", dest(data.allProducts), ...data.showrooms.links.map(dest), dest(data.enquiry));
+    const panel = h(
+      "div",
+      {
+        id: panelId,
+        class: "menu-panel concept",
+        tabindex: "-1",
+        role: "dialog",
+        "aria-modal": "true",
+        "aria-label": en ? "Menu" : "Μενού",
+      },
+      make("inside", top, make("menu-search", search.root), body, bottom),
+    );
+    const first = ["tiles", "natural-materials", "parquet", "wall-panels", "shading", "kitchens", "wellness"];
+    const second = ["sanitary", "taps", "furniture", "mirrors", "enclosures", "accessories", "radiators"];
+    for (const g of groups) if (!first.includes(g.id) && !second.includes(g.id)) first.push(g.id);
+    let activeSection = 0;
+    function draw(i) {
+      activeSection = i;
+      last = null;
+      [products, rooms, info].forEach((b, j) => b.setAttribute("aria-pressed", String(i === j)));
+      if (i === 0)
+        list.replaceChildren(
+          group(en ? "Surfaces & fittings" : "Επιφάνειες & εξοπλισμός", first),
+          group(en ? "Bathroom & heating" : "Μπάνιο & θέρμανση", second),
+        );
+      if (i === 1)
+        list.replaceChildren(
+          col(
+            en ? "By space" : "Ανά χώρο",
+            data.spaces.links.map((e, j) => row(e, ["sanitary", "kitchens", "tiles", "shading"][j])),
+          ),
+          col("Showrooms", data.showrooms.links.map(dest)),
+        );
+      if (i === 2)
+        list.replaceChildren(
+          col(en ? "Explore" : "Ανακαλύψτε", data.library.links.map(dest)),
+          col("Showrooms", data.showrooms.links.map(dest)),
+        );
+      panel.scrollTop = 0;
+      show(
+        i === 1 ? "sanitary" : "tiles",
+        i === 1 ? data.spaces.links[0] : (groups.find((g) => g.id === "tiles")?.title ?? groups[0]?.title),
+      );
     }
-    const closeButton = h("button", { type: "button", class: "hbtn" }, t("ds.close"), plus());
-    const scrim = h("div", { class: "panel-scrim", "aria-hidden": "true" });
-    const panel = h("div", { id: panelId, class: "menu-panel", role: "dialog", "aria-modal": "true", "aria-label": t("site.shell.menuLabel") },
-      h("div", { class: "menu-panel-in" },
-        h("div", { class: "menu-top" }, entryLink(data.allProducts), closeButton),
-        h("div", { class: "menu-search" }, search.root), switches, body));
-    scrim.addEventListener("click", onClose);
-    closeButton.addEventListener("click", onClose);
-    panel.addEventListener("click", event => {
-      if (event.target instanceof Element && event.target.closest("a[href]") && !event.defaultPrevented) onClose();
+    function resizeMenu() {
+      if (wide.matches && activeSection === 2) draw(0);
+      else if (wide.matches && selection) {
+        const key = last;
+        last = null;
+        show(key, selection);
+      }
+    }
+    wide.addEventListener("change", resizeMenu);
+    draw(0);
+    scrim.onclick = onClose;
+    panel.addEventListener("click", (ev) => {
+      if (ev.target instanceof Element && ev.target.closest("a") && !ev.defaultPrevented) onClose();
     });
-
     header.after(scrim, panel);
     const removeLayer = escapeLayer(panel, onClose);
     const entrance = setTimeout(() => panel.classList.add("open"), ENTRANCE_DELAY_MS);
-    // A tap opens browsing without inviting the soft keyboard. Keyboard users still land in search.
-    focusInside(panel, mediaQuery.matches && !fromTouch ? search.input : panel.querySelector(".menu-top a"));
+    // Touch opens the menu without activating the on-screen keyboard.
+    focusInside(panel, !wide.matches && !fromTouch ? search.input : panel);
     d.body.classList.add("panel-open");
     const onKeyDown = (event) => {
       if (event.key === "Tab") trapTab(event, panel);
@@ -1185,6 +1279,7 @@
         clearTimeout(entrance);
         removeLayer();
         d.removeEventListener("keydown", onKeyDown);
+        wide.removeEventListener("change", resizeMenu);
         search.destroy();
         scrim.remove();
         panel.remove();

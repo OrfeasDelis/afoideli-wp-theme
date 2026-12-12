@@ -33,7 +33,7 @@ try {
         if (touch) await toggle.tap();
         else await toggle.press("Enter");
         await page.locator("#menu-panel").waitFor();
-        assert.equal(await page.locator(touch || width > 1050 ? ".menu-top a:focus" : "#panel-search:focus").count(), 1);
+        assert.equal(await page.locator(touch || width > 850 ? "#menu-panel:focus" : "#panel-search:focus").count(), 1);
         await page.keyboard.press("Escape");
         assert.equal(await page.locator("#menu-toggle:focus").count(), 1);
       }

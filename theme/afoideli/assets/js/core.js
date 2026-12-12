@@ -1400,6 +1400,12 @@
     const intro = h("div", { class: "footer-intro" });
     title.before(intro);
     intro.append(title, contact);
+    for (const link of map.querySelectorAll("a[href]")) {
+      if (link.textContent.trim() === (en ? "Book a visit" : "Κλείστε ραντεβού")) {
+        link.search = "?type=showroom";
+        link.hash = "enquiry";
+      }
+    }
     const rows = groups.map((group, index) => {
       const label = group.querySelector(".kicker");
       const id = "afd-footer-" + index;

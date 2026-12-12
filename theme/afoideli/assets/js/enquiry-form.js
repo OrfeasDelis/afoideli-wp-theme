@@ -283,7 +283,9 @@
     }
 
     /** RequestTypes: the chosen type's radio is checked; none is in a compact band before a choice. */
+    let syncContact;
     function drawTypes() {
+      syncContact?.();
       for (const radio of form.querySelectorAll("input[type='radio'][name='type']")) {
         const checked = radio.value === state.type;
         if (radio.checked !== checked) radio.checked = checked;
@@ -645,7 +647,7 @@
       attach();
     } else if (preset.type !== undefined || preset.showroom !== undefined || preset.category !== undefined) render();
 
-    return {
+    const controller = {
       prefill(request) {
         if (request === null || typeof request !== "object") return;
         dispatch({ kind: "prefill", prefill: { ...request, context: asKind(request.context, "choice") }, showrooms: init.showrooms });
@@ -659,6 +661,10 @@
         return timer !== null;
       },
     };
+    const consent = form.querySelector(".ad-consent span");
+    if (consent?.textContent.startsWith("[PLACEHOLDER] ")) consent.firstChild.textContent = consent.firstChild.textContent.replace("[PLACEHOLDER] ", "");
+    if (AFD.config.key === "/contact") syncContact = contactLayout(form, controller);
+    return controller;
   }
 
   /** A form posted before its script has started would leave the page: it waits instead (nothing is lost). */
@@ -673,6 +679,56 @@
     forms,
     ready: false,
   };
+
+  // Keep the pack's links, fields and native controls. Booking uses the same
+  // prefill action as product enquiries, so it preserves an unfinished message.
+  function contactLayout(form, controller) {
+    const grid = form.closest(".contact-studio-grid");
+    const intro = d.querySelector(".contact-intro");
+    const heading = intro?.querySelector("h1");
+    const rooms = grid?.querySelector("#showrooms");
+    const direct = grid?.querySelector("aside > .site-contactlist");
+    if (!heading || !rooms || !direct) return;
+    const en = LANG === "en";
+    const quick = h("div", { class: "contact-direct" }, heading, direct,
+      h("a", { class: "room-jump", href: "#showrooms" }, en ? "Showrooms & phones ↓" : "Showrooms & τηλέφωνα ↓"));
+    grid.prepend(quick);
+    grid.append(rooms);
+    intro.hidden = true;
+    grid.querySelector("aside").hidden = true;
+    grid.closest(".contact-studio").classList.add("contact-desk");
+    grid.closest(".contact-studio").removeAttribute("id");
+    form.id = "enquiry";
+    for (const group of rooms.querySelectorAll(".site-contactgroup")) {
+      const link = group.querySelector("h3 a");
+      const address = group.querySelector("address");
+      if (!link || !address) continue;
+      const showroom = new URL(link.href).pathname.split("/").filter(Boolean).pop();
+      if (!["peristeri", "kolonaki"].includes(showroom)) continue;
+      const photo = h("a", { href: link.href, tabindex: "-1", "aria-hidden": "true", class: "room-photo" },
+        h("img", { alt: "", src: AFD.config.theme + "/assets/img/showrooms/" + showroom + ".webp" }));
+      const book = h("button", { type: "button", class: "room-book" }, en ? "Request appointment" : "Ζητήστε ραντεβού");
+      book.addEventListener("click", () => {
+        controller.prefill({ type: "showroom", showroom });
+        form.scrollIntoView({ block: "start", behavior: w.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+        withWords(() => form.querySelector("input[name=type]:checked")?.focus({ preventScroll: true }));
+      });
+      const query = [...address.childNodes].map(node => node.textContent).join(" ");
+      const map = h("a", { href: "https://www.google.com/maps/dir/?api=1&destination=" + encodeURIComponent(query), target: "_blank", rel: "noopener" },
+        en ? "Directions" : "Οδηγίες");
+      const details = h("div", { class: "room-details" }, [...group.children], h("div", { class: "room-actions" }, book, map));
+      group.append(photo, details);
+    }
+    const message = form.elements.namedItem("message");
+    const prompts = en
+      ? { info: "Which product, size or finish are you interested in?", samples: "Which materials or colours would you like to see?", project: "Tell us about the space, dimensions and timeline.", showroom: "Which days and times would suit you?" }
+      : { info: "Ποιο προϊόν, διάσταση ή φινίρισμα σας ενδιαφέρει;", samples: "Ποια υλικά ή χρώματα θέλετε να δείτε;", project: "Πείτε μας για τον χώρο, τις διαστάσεις και το χρονοδιάγραμμα.", showroom: "Ποιες ημέρες και ώρες σας εξυπηρετούν;" };
+    const sync = () => {
+      if (message) message.placeholder = prompts[controller.state.type] || "";
+    };
+    sync();
+    return sync;
+  }
 
   function start() {
     AFD.enquiry = api;

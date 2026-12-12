@@ -1031,7 +1031,7 @@
       const returnTo = d.getElementById(closing.returnFocusTo);
       if (returnTo !== null) returnTo.focus();
     }
-    function openMenu() {
+    function openMenu(fromTouch = false) {
       if (menu !== null || opening || header === null) return;
       opening = true;
       Promise.all([messages(), shell()]).then(
@@ -1043,20 +1043,20 @@
             setLeadingText(menuButton, `${t("ds.close")} `);
             setFlag(menuButton, "aria-expanded", true);
           }
-          menu = menuPanel(header, nav.menu, closeMenu, menuButton !== null ? menuButton.getAttribute("aria-controls") || "menu-panel" : "menu-panel");
+          menu = menuPanel(header, nav.menu, closeMenu, menuButton !== null ? menuButton.getAttribute("aria-controls") || "menu-panel" : "menu-panel", fromTouch);
         },
         () => {
           opening = false;
         },
       );
     }
-    if (menuButton !== null) menuButton.addEventListener("click", () => (menu !== null ? closeMenu() : openMenu()));
+    if (menuButton !== null) menuButton.addEventListener("click", (event) => (menu !== null ? closeMenu() : openMenu(event.pointerType === "touch")));
 
     AFD.frame = Object.assign(AFD.frame || {}, { openSearch: () => withWords(openSearch), closeSearch, openMenu, closeMenu, list });
   }
 
   /** The menu panel, drawn after the header while open (OpenMenuPanel). Returns { close, returnFocusTo }. */
-  function menuPanel(header, data, onClose, panelId) {
+  function menuPanel(header, data, onClose, panelId, fromTouch) {
     const mediaQuery = w.matchMedia(COLLAPSE_QUERY);
     let mobile = mediaQuery.matches;
     const openGroups = new Set();
@@ -1162,7 +1162,8 @@
     header.after(scrim, panel);
     const removeLayer = escapeLayer(panel, onClose);
     const entrance = setTimeout(() => panel.classList.add("open"), ENTRANCE_DELAY_MS);
-    focusInside(panel);
+    // A tap opens browsing without inviting the soft keyboard. Keyboard users still land in search.
+    focusInside(panel, mobile && fromTouch ? panel.querySelector(".menu-top a") : null);
     d.body.classList.add("panel-open");
     const onKeyDown = (event) => {
       if (event.key === "Tab") trapTab(event, panel);

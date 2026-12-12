@@ -29,10 +29,12 @@
     function setActive(index) {
       if (index === active) return;
       active = index;
+      // Keep the first photograph as a decorative backdrop for a category without its own image.
+      const fallback = worlds[active].src === null;
       withPicture.forEach(({ world, index: position }, at) => {
         const image = images[at];
         const on = position === active;
-        image.setAttribute("data-active", on ? "true" : "false");
+        image.setAttribute("data-active", (fallback ? at === 0 : on) ? "true" : "false");
         image.setAttribute("alt", on ? world.alt : "");
         if (on) image.removeAttribute("aria-hidden");
         else image.setAttribute("aria-hidden", "true");

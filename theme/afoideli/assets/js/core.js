@@ -926,6 +926,9 @@
         event.preventDefault();
         active = lib.nextActive(active, event.key, options.length);
         render();
+        if (id === "header-search" && input.closest(".home-search")) {
+          list?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
+        }
       } else if (event.key === "Enter") {
         event.preventDefault();
         const target = lib ? lib.enterHref(options, active, value, results) : null;
@@ -971,10 +974,23 @@
     const light = header !== null && header.classList.contains("header--light");
 
     // «Αναζήτηση»: the field with its picks, in place, before the button.
+    // Home previews a separate search surface. Keep other pages' inline search.
+    const homeSearch = searchButton && d.querySelector(".fb-home-hero") && typeof HTMLDialogElement !== "undefined";
+    let searchPanel = null;
+    if (homeSearch) {
+      searchButton.setAttribute("aria-haspopup", "dialog");
+      searchButton.setAttribute("aria-controls", "home-search");
+      searchButton.setAttribute("aria-label", searchButton.textContent.replace("+", "").trim());
+    }
     let headerSearch = null;
     function closeSearch() {
       if (headerSearch === null) return;
       headerSearch.destroy();
+      if (searchPanel) {
+        searchPanel.close();
+        searchPanel.remove();
+        searchPanel = null;
+      }
       headerSearch.root.remove();
       headerSearch = null;
       setLeadingText(searchButton, `${t("ds.search")} `);
@@ -993,8 +1009,27 @@
         },
         onEscape: closeSearch,
       });
-      searchButton.before(headerSearch.root);
-      setLeadingText(searchButton, `${t("ds.close")} `);
+      if (homeSearch) {
+        const close = h("button", { type: "button", class: "hbtn" }, t("ds.close"), plus());
+        close.addEventListener("click", closeSearch);
+        headerSearch.input.autofocus = true;
+        searchPanel = h("dialog", { class: "home-search", id: "home-search", "aria-label": t("ds.searchLabel") },
+          h("div", { class: "shell" },
+            h("div", { class: "home-search-top" }, h("span", { class: "kicker" }, t("ds.search")), close),
+            headerSearch.root));
+        searchPanel.addEventListener("cancel", (event) => {
+          event.preventDefault();
+          closeSearch();
+        });
+        searchPanel.addEventListener("click", (event) => {
+          if (event.target === searchPanel && event.clientY >= searchPanel.getBoundingClientRect().bottom) closeSearch();
+        });
+        d.body.append(searchPanel);
+        searchPanel.showModal();
+      } else {
+        searchButton.before(headerSearch.root);
+        setLeadingText(searchButton, `${t("ds.close")} `);
+      }
       setFlag(searchButton, "aria-expanded", true);
       headerSearch.input.focus();
     }

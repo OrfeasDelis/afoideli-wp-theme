@@ -1,6 +1,6 @@
 # Design, catalogue and WordPress workflow
 
-Updated 12 December 2026. This is the working agreement for this repository. Detailed field choices remain proposals until tested with representative content and accepted for implementation.
+Updated 13 December 2026. This is the working agreement for this repository. Detailed field choices remain proposals until tested with representative content and accepted for implementation.
 
 ## Purpose
 
@@ -37,7 +37,7 @@ GitHub stores development files. The deployed pack does not fetch catalogue reco
 ## Session workflow
 
 1. Identify the visitor's task and the page family. Check the existing fields and design before inventing another structure.
-2. Sketch or implement the design with a representative collection. For each new content-bearing element, add its field mapping and behaviour to the page specification.
+2. Sketch or implement the design with a representative collection. For each new content-bearing element, add its field mapping and behaviour to the page specification. Complete the SEO/AEO decisions at the same time: intent, visible answers, readable HTML, metadata, URLs, media and discovery.
 3. Record what happens with missing information, a single option, many options, long names and mobile screens. A design should not depend on every supplier providing every field.
 4. Mark the visual decision and field decision separately. A preferred layout does not establish that its example specifications are verified.
 5. Implement the necessary display and editing behaviour within the authorized scope. Update the schema and importer mapping when a real data requirement changes.
@@ -49,7 +49,7 @@ For each new field, record its key, entity, type, unit, source, language behavio
 
 | Milestone | What it establishes |
 | --- | --- |
-| Design baseline | Approved layout and content requirements for the page family |
+| Design baseline | Approved layout, content fields and documented SEO/AEO decisions for the page family |
 | Pilot verified | The design works with representative and sparse data |
 | Editing verified | An administrator can create and update the record through WP Admin |
 | Import verified | JSON can create and update the same record, including media and relationships |
@@ -74,6 +74,7 @@ Track these independently. A polished preview is not evidence that editing, impo
 | Local hosting for Media Library initially | Latest launch discussion | Target, hosting configuration unverified |
 | JSON import and optional MCP use the same catalogue model | Latest automation discussion | Proposed implementation, unbuilt |
 | One collection per category in a reduced design build | User requested removing all other collections from design review | Implemented subset with 13 pilots; enclosures remains pending |
+| SEO/AEO requirements accompany each page design and its future editing/import fields | User requested shared optimization instructions | Documented requirements; runtime implementation and measurements remain to be verified |
 
 ## Current handoff
 
@@ -83,7 +84,8 @@ Track these independently. A polished preview is not evidence that editing, impo
 - Proposed field keys and the tile page specification require validation. The pilot choices are active design examples, with supplier verification and final field approval still pending. They are not existing WordPress meta keys or completed scraper mappings.
 - The active design build uses `tools/design/pilots.json`. It keeps 13 collections and all 110 associated product routes, with the enclosures category waiting for its first real collection. Build and restore instructions are in PILOTS.md. The complete export remains unchanged.
 - Use `npm run design:preview` or `npm run design:zip` for the focused design catalogue. The normal `dev` and `zip` commands intentionally still use the full source.
-- Next, refine a selected collection and complete its page specification. Pilot selection does not freeze its fields or verify its supplier facts.
+- Next, refine the Tiles/SensiTerre pilot and complete its page specification, including the SEO/AEO decisions in PAGE_SPEC_TEMPLATE.md. Pilot selection does not freeze its fields or verify its supplier facts.
+- SEO_MEDIA.md now includes page-family requirements, rendering and variant policies, ownership and verification stages. CATALOGUE_FIELDS.md is draft 0.2 with proposed SEO inputs. This documentation update does not install an SEO plugin, change indexing or certify current pages as optimized.
 - Validation for the reduced build: 178 packed routes per language, 1,245 internal links checked per language, 435 preserved interaction datasets per language, and consistent search/enquiry lookups. The PHP 8.3 pack reader and desktop/mobile browser checks in Greek/English passed. Browser checks covered filters, grouped product expansion, Itaca options, saving, search, homepage categories, footer contacts and omitted-route 404s. This does not certify live mail delivery or a new WordPress installation.
 - Before WordPress integration, inspect the current site's collection types, fields, language plugin, media setup and relevant URLs. Their storage structure is still unknown.
 - Before broad imports, create the versioned machine-readable schema from the tested field contract and verify the importer against it. These documents do not implement validation by themselves.

@@ -1,6 +1,6 @@
 # Catalogue field contract
 
-Draft 0.1, 12 December 2026. These are proposed logical keys for design and implementation planning. They do not describe an installed WordPress plugin or a frozen JSON API. Test them with the [pilots](PILOTS.md), then version the executable schema and WordPress mapping together.
+Draft 0.2, 13 December 2026. These are proposed logical keys for design and implementation planning. They do not describe an installed WordPress plugin or a frozen JSON API. Test them with the [pilots](PILOTS.md), then version the executable schema and WordPress mapping together.
 
 ## Records and relationships
 
@@ -47,6 +47,23 @@ The requirement column describes a proposed default. A page specification may re
 | `seo.title`, `seo.description` | Localized text | Generated suggestion with manual override | Meaningful final metadata for each published route |
 
 Status names are logical workflow labels. Map them to native WordPress statuses or plugin fields after inspecting the current site. Do not expose duplicate competing status controls.
+
+## SEO and publication fields
+
+These extend the proposed common fields. They are logical requirements, not installed WordPress meta keys. Each page specification selects the applicable fields and the eventual output owner.
+
+| Logical field | Type / source | Future editing and update behaviour |
+| --- | --- | --- |
+| `seo.title.el`, `seo.title.en` | Editorial text with a generated default | Localized input; derive from record identity when no override exists; preserve manual edits on import |
+| `seo.description.el`, `seo.description.en` | Editorial text with a generated suggestion | Localized input; summarize actual page content; preserve manual edits |
+| `seo.social_image_id` | Asset reference | Media picker; default to an appropriate representative image; resolve through the Media Library mapping |
+| `seo.indexing` | System default with an intentional editorial exception | Derive from environment, publication and route policy; supplier extraction cannot turn indexing on |
+| `seo.canonical_target_id` | Optional internal record reference | Default to the page's own preferred language route; exceptional duplicate target must be explicit, not a copied supplier URL |
+| `seo.schema_profile` | Derived entity/profile | Determine from actual record and available evidence; emit through the agreed owner; do not make arbitrary JSON-LD a required editing task |
+
+Existing `summary`, technical rows, `source_refs`, asset alternatives and entity relationships provide the visible answers. Do not create a second conflicting set of technical facts for AEO. If a page needs editable questions/answers, specify the localized entries and evidence in its page specification before adding a shared field.
+
+During integration, map each field to the existing or chosen SEO component's supported APIs. Regenerate affected metadata, social references, sitemap entries and caches when publication or a relevant field changes. Test that re-imports retain overrides and cannot expose drafts.
 
 ## Measurements, finishes and technical evidence
 

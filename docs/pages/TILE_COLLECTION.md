@@ -1,12 +1,12 @@
 # Tile collection page
 
-Draft planning example, 12 December 2026. This page specification demonstrates the documentation method. Its layout and technical field choices have not been approved as a new finished design.
+Draft planning example, updated 13 December 2026. This page specification demonstrates the documentation method. Its layout and technical field choices have not been approved as a new finished design.
 
 | Item | Current proposal |
 | --- | --- |
 | Visitor task | Understand a collection, compare supported options and request useful advice or a quotation |
 | Existing example route | `/collections/florim-sensiterre` and its English equivalent |
-| Pilot candidate | Florim SensiTerre, selection to be confirmed in PILOTS.md |
+| Active design pilot | Florim SensiTerre, selected in PILOTS.md; supplier verification and final field approval remain pending |
 | Primary action | Enquire about this collection with the selected options attached |
 | Design status | Proposed |
 | Data status | Draft contract |
@@ -45,6 +45,23 @@ Classify assets as room view, product/detail, swatch, drawing or document. Link 
 
 Use [SCRAPING.md](../SCRAPING.md) and [CATALOGUE_FIELDS.md](../CATALOGUE_FIELDS.md). No SensiTerre technical values in this document have been supplied or verified. Obtain them from the current official sources before population.
 
+## SEO/AEO decisions for the pilot
+
+Status: proposed requirements for the next design iteration. Runtime compliance has not been audited by this document.
+
+| Area | Requirement to carry into the design |
+| --- | --- |
+| Intent | Help someone identify Florim SensiTerre, understand documented choices and enquire through Afoi Deli |
+| Identity and metadata | Name Florim as the manufacturer and Afoi Deli as distributor; prepare localized title/description defaults with editable overrides |
+| Useful answers | What the collection is, which colours/surfaces/formats are documented, how combinations differ, which special pieces exist and how to ask for advice |
+| Evidence | Derive size/finish answers and application claims from scoped technical rows and source documents; do not infer suitability from a photograph |
+| HTML and layout | Keep the introduction, key technical information and product links readable in initial HTML; compact accordions may organize supporting detail |
+| URLs | Preserve current EL/EN collection and product routes; use selection links for option state and decide indexing before creating extra variant landing pages |
+| Media | Pair room views, swatches and details with their actual roles and contextual alternatives; link technical files meaningfully |
+| Markup | Treat the collection overview separately from individual products; decide any ProductGroup mapping only after its relationships are validated |
+
+These questions can be answered in ordinary sections and tables. No extra FAQ block is required. Image loading and configurator performance need measurement against SEO_MEDIA.md during implementation.
+
 ## Pilot acceptance scenarios
 
 | Scenario | What to verify |
@@ -60,4 +77,4 @@ Use [SCRAPING.md](../SCRAPING.md) and [CATALOGUE_FIELDS.md](../CATALOGUE_FIELDS.
 
 SEO follows [SEO_MEDIA.md](../SEO_MEDIA.md). Decide whether the rendered entity is a collection overview or an individual product before selecting structured data. Do not fabricate an Offer or review to make a product test pass.
 
-Next action is to confirm this pilot, inspect its current data and design its detailed page. The future WordPress field mapping and executable import schema remain pending.
+Next action is to inspect the selected pilot's current data and design its detailed page, completing the SEO/AEO decisions alongside its layout and fields. The future WordPress field mapping and executable import schema remain pending.

@@ -50,12 +50,24 @@ Use the shared SEO_MEDIA.md rules. Identify where variant-specific images overri
 
 ## Search and publication
 
-- Specify the canonical page, relevant translations, title, description and heading hierarchy.
-- Decide which facts contribute to filters and internal search.
-- List useful customer questions that the visible page should answer.
-- Choose structured data only after identifying the page's actual entity and available evidence.
-- Define treatment of filters, unpublished translations and empty sections.
-- Record legacy URL redirects if the route changes.
+Complete this table during design using [SEO_MEDIA.md](SEO_MEDIA.md). Keep field meanings in CATALOGUE_FIELDS.md. Mark each decision proposed/decided and each implementation pending/verified separately.
+
+| Decision | Page-specific requirement |
+| --- | --- |
+| Visitor intent and page identity | What this page helps someone find; brand, collection, model and distributor roles |
+| Visible answers and evidence | Questions answered by the introduction, specifications or optional explanatory sections; source scope for technical claims |
+| Readable structure | Primary H1, section headings and which facts/links are in initial HTML; accordion/tab and sparse-content behaviour |
+| Metadata and ownership | Localized title/description defaults, editorial overrides, social image and eventual WordPress/SEO output owner |
+| URLs and translations | Preferred EL/EN routes, canonical, available language pairs and legacy redirects |
+| Options and discovery | Variant/filter URL policy, index/sitemap status, category/brand/product links and fields used by internal search |
+| Structured data | Actual entity, evidence, chosen emitter and any unsupported fields or eligibility limits |
+| Media and performance | Contextual alt needs, responsive image roles, main image loading, gallery/interaction budget and measurement plan |
+
+| Customer question | Visible section / field | Evidence needed | Behaviour if evidence is missing |
+| --- | --- | --- | --- |
+| TBD | TBD | Supplier locator or reviewed editorial source | Omit claim, explain uncertainty or offer an enquiry |
+
+There is no required FAQ count or SEO paragraph length. A technical table or a short explanation can answer the question. Do not add content solely to fill this template.
 
 ## Verification and handoff
 
@@ -67,5 +79,8 @@ Use the shared SEO_MEDIA.md rules. Identify where variant-specific images overri
 | Greek and English, mobile and desktop | TBD | Pending |
 | Manual entry and re-import | Same field meaning, no unintended overwrite | Pending integration |
 | Search, categories and enquiry links | Correct record and selection | Pending |
+| Initial HTML and page metadata | Identity, key facts and links readable; intended title/canonical/language output | Pending implementation |
+| Sitemap, variant URLs and structured data | Consistent with page policy and verified facts; no duplicate emitters | Pending integration |
+| Image loading and page experience | Record measured results and conditions; keep field data distinct from lab checks | Pending measurement |
 
 Keep the checks relevant to this page. End with the next concrete action and remaining source-data needs. A mockup alone does not establish that the editing or import workflow works.

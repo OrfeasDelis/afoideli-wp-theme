@@ -1,6 +1,6 @@
 # Supplier extraction and import handoff
 
-Draft workflow, 12 December 2026. Firecrawl can extract structured content using a supplied prompt and schema. It does not automatically load this repository's rules. The scraper or its operator must provide the relevant contract version, category requirements and source URLs.
+Draft workflow, updated 13 December 2026. Firecrawl can extract structured content using a supplied prompt and schema. It does not automatically load this repository's rules. The scraper or its operator must provide the relevant contract version, category requirements and source URLs.
 
 ## One field contract
 
@@ -27,13 +27,19 @@ Adapt the following to the chosen category and attach the current machine-readab
 
 > Extract the requested collection from the supplied official sources using the supplied field contract. Return structured facts with source references. Preserve supplier names, codes, original dimensions and units. Keep the scope of each size, finish, colour, thickness and technical claim. Return only combinations supported by the source. Use null or an explicit missing-information entry for unknown values. Distinguish missing information from not applicable. Record conflicting values with their sources. Classify images and documents and attach them only to the entities they depict or describe. Do not invent stock, prices, certifications, compatibility, dimensions or product codes. Do not turn marketing imagery into technical evidence. Separate editorial summaries from extracted facts. Record source URLs and PDF page or table locators where available.
 
+## SEO/AEO handoff
+
+Include the selected page specification's visitor questions, required technical evidence and asset roles in the job brief. These describe what to gather; missing evidence remains a review item.
+
+Keep extracted facts separate from suggested summaries, alt text and metadata. Any generated editorial suggestion needs review. Preserve editor-owned text during later imports. The importer must not copy supplier canonical tags, robots directives, ratings or prices into our SEO settings. Publication, canonical targets and structured-data policy belong to the site's reviewed records and templates. Use [SEO_MEDIA.md](SEO_MEDIA.md) and the proposed SEO field mapping in [CATALOGUE_FIELDS.md](CATALOGUE_FIELDS.md).
+
 ## Example handoff shape
 
 This example shows the proposed envelope only. It is not a complete import schema or production collection, and the IDs and URLs below are fictional.
 
 ```json
 {
-  "contract_version": "0.1-draft",
+  "contract_version": "0.2-draft",
   "is_example": true,
   "job_id": "example-job",
   "records": [
